@@ -11,11 +11,11 @@ Uso:
 
 Itens conferidos:
   fluigcli ≥ 0.9.6 e servidor cadastrado (fluigcli server list --json, na pasta do projeto)
-  Node 20+, Python 3.8+, Chrome/Chromium/Brave, Java 8+ (FLUIG_MCP_JAVA → JAVA_HOME → PATH)
-  mcp-fluig: pasta, origin do fork antoniosdn/fluig-mcp, node_modules, fluig_flow_* em --list
+  Node 20+, Python 3.8+, Chrome/Chromium/Brave; Java 8+ opcional, só para importar (FLUIG_MCP_JAVA → JAVA_HOME → PATH)
+  mcp-fluig: pasta, origin do fork antoniosdn/fluig-mcp, node_modules, fluig_flow_* em --list, fluig-mcp bpmn
   FLUIG_MCP_DIR (ambiente ou env de .claude/settings*.json do projeto)
   servidor MCP registrado (.mcp.json do projeto e ~/.claude.json), sem mostrar valores de env
-  conversor do Studio no cache (~/.fluig-mcp ou FLUIG_MCP_CACHE), com a conferência do mcp-fluig
+  conversor/importador do Studio no cache (opcional, só para importar), com a conferência do mcp-fluig
   .gitignore do projeto cobrindo .env e .fluigcli/*.env
 
 Nenhum valor de variável de ambiente de servidor MCP é impresso (pode ser senha).
@@ -166,14 +166,16 @@ def conferir_java():
     rc, out, err = rodar([exe, '-version'])
     m = re.search(r'version\s+"([^"]+)"', (out or '') + (err or ''))
     if rc != 0 or not m:
-        item('java', 'FALTA', 'Java não encontrado', 'ECM30 oficial do fluig-fluxo (conversor do Studio)',
+        item('java', 'AVISO', 'Java não encontrado',
+             'só necessário para importar processo do servidor (fluig_flow_import) e conversor "oficial"',
              'instalar um JDK 8+ (ex.: Temurin 21, adoptium.net ou brew install --cask temurin) '
              'ou apontar FLUIG_MCP_JAVA para o java')
         return
     partes = re.split(r'[._-]', m.group(1))
     major = int(partes[1]) if partes[0] == '1' and len(partes) > 1 else int(partes[0])
     if major < 8:
-        item('java', 'FALTA', 'Java %s (precisa 8+)' % m.group(1), '', 'instalar um JDK 8+')
+        item('java', 'AVISO', 'Java %s (precisa 8+)' % m.group(1), 'só para importar processo do servidor',
+             'instalar um JDK 8+')
     else:
         item('java', 'OK', 'Java %s (%s)' % (m.group(1), exe))
 
@@ -263,6 +265,14 @@ def conferir_mcp(arg, projeto):
         item('mcp-fluig-fluxo', 'FALTA', 'faltam ferramentas do gerador: %s' % ', '.join(faltam),
              'versão sem o gerador de fluxo ou desatualizada',
              'cd "%s" && git pull && npm install   (precisa ser o fork %s)' % (mcp_dir, FORK), True)
+    # gerador de ECM30 e CLI fluig-bpmn embutidos (vendor/fluiggers-fork): editar e regenerar sem Java nem VS Code
+    rc, out, err = rodar(['node', os.path.join(mcp_dir, 'server.js'), 'bpmn', 'help'], cwd=mcp_dir, env=env)
+    if rc == 0 and 'fluig-bpmn' in (out or ''):
+        item('mcp-fluig-bpmn', 'OK', 'CLI fluig-bpmn e gerador de ECM30 sem Java presentes (fluig-mcp bpmn)')
+    else:
+        ultima = ((err or out or '').strip().splitlines() or [''])[-1]
+        item('mcp-fluig-bpmn', 'FALTA', 'fluig-mcp bpmn indisponível', ultima or 'versão sem vendor/fluiggers-fork',
+             'cd "%s" && git pull && npm install   (precisa ser o fork %s)' % (mcp_dir, FORK), True)
     return mcp_dir
 
 
@@ -336,8 +346,8 @@ def conferir_conversor(mcp_dir):
     instalar = ('node "%s/server.js" instalar-conversor --de <pasta plugins do Studio | raiz do Eclipse | studio.zip>'
                 % (mcp_dir or '<FLUIG_MCP_DIR>'))
     if not instalados:
-        item('conversor', 'FALTA', 'conversor do Studio não instalado em %s' % cache,
-             'sem ele o ECM30 sai do plano B (W_ECM30_NAO_OFICIAL)',
+        item('conversor', 'AVISO', 'conversor/importador do Studio não instalado em %s' % cache,
+             'só necessário para importar processo do servidor (fluig_flow_import); gerar, editar e publicar não usam',
              instalar + '   ou, com autorização (~43 MB de update.fluig.com e download.eclipse.org): '
              'node "%s/server.js" instalar-conversor --baixar 1.8.2.0' % (mcp_dir or '<FLUIG_MCP_DIR>'), True)
         return
@@ -364,7 +374,7 @@ def conferir_conversor(mcp_dir):
             item('conversor-' + v, 'OK', 'conversor do Studio %s em %s%s' % (v, cache, conferido))
     if '2.0.0.2' not in instalados:
         item('conversor-2.0.0.2', 'AVISO', 'conversor 2.0.0.2 não instalado',
-             'necessário para versaoAlvo 2.0; só existe por --de (plugins do Studio 2.0.0.2 ou studio.zip)',
+             'só para importar com versaoAlvo 2.0; só existe por --de (plugins do Studio 2.0.0.2 ou studio.zip)',
              instalar + ' --versao 2.0.0.2', True)
 
 

@@ -61,10 +61,15 @@ parafrasear um step do plano (ambíguo, depende de algo que o plano não diz), �
    (`CLB_IMG_PROCES` não nulo em `VERS_DEF_PROCES`) — publicação sem imagem é item `[execucao]`.
 8. **Diagrama (`.process` alterado):** rode, sem `--corrigir`,
    `python3 "$W"/verificar_process.py workflow/diagrams/<processId>.process`
-   (localize o script com `W=$(ls -d ~/.claude/plugins/cache/*/fluig/*/skills/fluig-workflow/scripts 2>/dev/null | sort -V | tail -1)`). Qualquer `POS-003`/`POS-004`/`POS-005` (referência de conexão errada
-   na âncora; o VS Code acusa e o diagrama fica inconsistente) é item `[execucao]`. `EXE-001`
+   (localize o script com `W=$(ls -d ~/.claude/plugins/cache/*/fluig/*/skills/fluig-workflow/scripts 2>/dev/null | sort -V | tail -1)`)
+   e, com `FLUIG_MCP_DIR` definida, `node "$FLUIG_MCP_DIR/server.js" bpmn validate workflow/diagrams/<processId>.process`
+   (só lê; código 1 = erro estrutural). Qualquer `POS-003`/`POS-004`/`POS-005` (referência de conexão errada
+   na âncora; o VS Code acusa e o diagrama fica inconsistente) ou erro do `validate` é item `[execucao]`. `EXE-001`
    (serviço em segundo plano sem evento de erro anexo) é `[plano]` se o plano não previu o evento,
-   `[execucao]` se previu.
+   `[execucao]` se previu. Se o plano trouxe operações `fluig-bpmn`, confira o resultado com
+   `... bpmn describe <arquivo> --element <id>` dos elementos tocados (nome, atribuição, condições, destino
+   dos fluxos) contra o que o plano pede; `bpmn render <arquivo> --out <temporário>.png` ajuda a ver o layout.
+   Nunca rode `bpmn apply` (o revisor não grava).
 9. **Fluxo gerado de spec (`fluig-fluxo`):** a spec do plano passa no validador local
    (`node --input-type=module -e "import { readFileSync } from 'node:fs'; import { validarSpec } from '$FLUIG_MCP_DIR/src/flow/validar.js'; const r = await validarSpec(JSON.parse(readFileSync('<spec>','utf8')), { versaoAlvo: '<v>' }); console.log(JSON.stringify(r));"`
    — ou equivalente em arquivo `.mjs` no temporário; sem `FLUIG_MCP_DIR` ou sem `$FLUIG_MCP_DIR/src/flow/validar.js`, não

@@ -83,7 +83,7 @@ Nunca corrija em silêncio: mostre o código, a mensagem e a correção proposta
 | `W_VERSAO_SERVIDOR` | validate, generate | versão do servidor não lida, ou (generate) alvo maior: resolver antes de publicar; o deploy recusa |
 | `W_MODELO_IGNORADO` / `W_ORIGEM_IGNORADA` | generate | não passar `modeloProcessId`/`origem` |
 | `W_DEFINICAO_HERDADA` | deploy (só com `spec` e `novo: false`) | informativo: categoria, volume, expediente, instrução (em 2.0, também categoria 2.0 e ícone) vieram do servidor. Com `processo` não sai: a definição vem do `.process` (do servidor só categoria 2.0 e ícone) e instrução vazia no `.process` apaga a do servidor; ler antes com `fluig_process_export_xml` |
-| `E_CATEGORIA_TROCADA` | deploy (`publicado: false`) | seguir a dica da mensagem. Com `spec`: conversor oficial, ou ajustar `category` no `.process`. Com `processo`: ajustar a categoria no `.process` (VS Code) para a do servidor e regenerar |
+| `E_CATEGORIA_TROCADA` | deploy (`publicado: false`) | seguir a dica da mensagem. Com `spec`: ajustar `category` no `.process`. Com `processo`: ajustar a categoria no `.process` (`bpmn apply` com `updateProcessGeneral`, ou VS Code) para a do servidor e regenerar |
 | `W_VERSAO_EM_EDICAO` | deploy (`publicado: false`, `versaoEmEdicao: true`) | ler `errosServidor`/`errosPorTipo`, corrigir, publicar de novo com `novo: false` |
 | `motivo` "processo não encontrado no servidor para herdar a definição..." | deploy | o processo não existe: `novo: true` (confirmar com o usuário) |
 | `motivo` "spec com erro" | deploy | voltar ao validate |
@@ -102,11 +102,11 @@ Nunca corrija em silêncio: mostre o código, a mensagem e a correção proposta
 
 ## 4. Geração e regeneração (lançados como `ERRO: <mensagem>`)
 
-Fontes: `artefatos.js`, `spec-process.js`, `regenerar.js`, `comparar.js`, `conversor.js`, `java.js`, `zip.js`, `cli-fluxo.js`.
+Fontes: `artefatos.js`, `spec-process.js`, `regenerar.js`, `fluiggers-fork.js`, `comparar.js`, `conversor.js`, `java.js`, `zip.js`, `cli-fluxo.js`.
 
 | Código | Trecho da mensagem | O que fazer |
 |---|---|---|
-| `E_VERSAO` | "versaoAlvo ... inválida" / "Conversor ... inválido" | versão `1.8.2` ou `2.0`; conversor `auto`, `oficial` ou `proprio` |
+| `E_VERSAO` | "versaoAlvo ... inválida" / "Conversor ... inválido" | versão `1.8.2` ou `2.0`; conversor `auto`, `fluiggers`, `oficial` ou `proprio` |
 | `E_PROCESS_ID` | "não serve como nome de arquivo" | `processId` com letras, dígitos, `_`, `-` e `.` |
 | `E_PROJETO` | "projeto precisa ser um caminho absoluto" / "A pasta do projeto não existe" | caminho absoluto de pasta existente |
 | `E_PROCESS_EXISTE` | "já existe e é diferente do gerado. Nada foi gravado" | perguntar: `sobrescrever: true` (com backup) ou editar o `.process` e usar `fluig_flow_regenerate` |
@@ -115,14 +115,16 @@ Fontes: `artefatos.js`, `spec-process.js`, `regenerar.js`, `comparar.js`, `conve
 | `E_CAMINHO` | "precisa estar em <projeto>/workflow/diagrams/" / "Arquivo não encontrado" | corrigir o caminho do `.process` |
 | `E_PROCESS_INVALIDO` | "não é um .process suportado" | precisa ser arquivo do Studio/Fluiggers 3.0.1 |
 | `E_PRECONDICAO` | "exatamente um fluxo de saida em cada atividade manual" | atividade manual (tipo 85, criada no VS Code) com uma única saída |
-| `E_CONVERSOR_AUSENTE` | "Conversor do Studio ... não instalado" | instalar (pré-requisito 4 da SKILL) ou `conversor: "auto"` com aviso ao usuário |
+| `E_VENDOR` | "Fluiggers (fork ...): ... não confere (SHA-256 ...)" | arquivo de `vendor/fluiggers-fork/` alterado ou ausente no mcp-fluig: restaurar do Git (`git checkout vendor/`) ou atualizar o mcp-fluig; não contornar |
+| `E_GERADOR_FALHOU` | "O gerador de ECM30 recusou o .process" | conferir o `.process` (`fluig-mcp bpmn validate`); com `.process` válido, mostrar a mensagem ao usuário e relatar |
+| `E_CONVERSOR_AUSENTE` | "Conversor do Studio ... não instalado" | só com `conversor: "oficial"`: instalar (`fluig-preparar`) ou usar o padrão (`auto`) |
 | `E_CONVERSOR_CACHE` | "Rode de novo: fluig-mcp instalar-conversor" | cache corrompido: reinstalar |
 | `E_CONVERSOR_FALHOU`, `E_ECM30_INVALIDO`, `E_PONTE` | "O conversor do Studio falhou" / "terminou sem gravar" / erro da ponte | conferir Java e `.process`; `conversor: "proprio"` só com o usuário ciente |
 | `E_SVG_INVALIDO` | "não devolveu um SVG válido" | conferir o `.process` |
 | `E_LEITOR` | erro ao ler o `.process` ou o XML na comparação (`comparar.js`) | conferir o arquivo (encoding, XML bem formado); se o `.process` abre no VS Code, relatar como defeito do leitor |
 | `E_GERADO_ILEGIVEL` | "O XML gerado não foi lido de volta" | defeito do gerador: parar, mostrar a mensagem ao usuário e relatar (não contornar) |
-| `E_PLANO_B_RECUSADO` | "O gerador próprio recusa este processo" | instalar o conversor oficial |
-| `E_JAVA_AUSENTE`, `E_JAVA_VERSAO` | "Java 8 ou superior" | instalar Java ou definir `JAVA_HOME`/`FLUIG_MCP_JAVA` |
+| `E_PLANO_B_RECUSADO` | "O gerador próprio recusa este processo" | só com `conversor: "proprio"`: usar o padrão (`auto`) |
+| `E_JAVA_AUSENTE`, `E_JAVA_VERSAO` | "Java 8 ou superior" | só em `oficial` e na importação: instalar Java ou definir `JAVA_HOME`/`FLUIG_MCP_JAVA` |
 | `E_FONTE`, `E_ZIP`, `E_HASH`, `E_BAIXAR` | falhas do `instalar-conversor` | seguir a mensagem; `E_HASH` = arquivo recusado, nada gravado |
 | `E_SPEC` | CLI `gerar`: "Não foi possível ler a spec" | `spec.json` ilegível |
 
@@ -131,9 +133,10 @@ Avisos de geração:
 | Código | O que fazer |
 |---|---|
 | `W_SCRIPT_SERVICO_VAZIO` | script vazio de serviço criado; a integração é escrita depois (`fluig-workflow`) |
-| `W_ECM30_NAO_OFICIAL` | plano B usado; conferir antes de publicar e preferir instalar o conversor |
+| `W_GERADOR` | aviso do gerador da Fluiggers (padrão): repassar ao usuário |
+| `W_ECM30_NAO_OFICIAL` | plano B (`conversor: "proprio"`) usado; preferir o padrão (`auto`) |
 | `W_STUDIO_SUBSTITUTO` | o Studio 2.0.0.2 foi usado para 1.8.2 |
-| `W_CONVERSOR` | aviso do conversor oficial: repassar ao usuário |
+| `W_CONVERSOR` | aviso do conversor do Studio (`conversor: "oficial"`): repassar ao usuário |
 | `W_PROCESS_POS`, `W_PROCESS_POS_AVISO` | validação da extensão no `.process`: mostrar e corrigir no VS Code |
 | `W_GERADOR_POSICAO_PARCIAL`, `W_GERADOR_POSICAO_ARREDONDADA` | posição incompleta ou arredondada |
 | `W_PLANO_B_PERDA`, `W_PLANO_B_LITERAIS` | o que o plano B não leva |
@@ -201,3 +204,17 @@ Do plano B (`gerar.js`; aparecem só junto de `W_ECM30_NAO_OFICIAL`):
 | `W_LEITOR_SERVICO_SEM_CAPTURA` | serviço automatizado sem captura de erro; o gerador cria uma |
 | `W_LEITOR_TIPO_DESCONHECIDO` | tipo de atividade (bpmnType) desconhecido |
 | `W_LEITOR_VALOR_TIPO` | `valueType` desconhecido; tratado como valor fixo |
+
+## 5. Importação (`fluig_flow_import`, `fluig-mcp importar`)
+
+Único caminho que usa Java e o Studio. Fonte: `importar.js`.
+
+| Código | O que fazer |
+|---|---|
+| `E_IMPORTADOR_AUSENTE`, `E_IMPORTADOR_CACHE` | importador do Studio não instalado ou cache inválido: `fluig-mcp instalar-conversor` (skill `fluig-preparar`) |
+| `E_IMPORTADOR_PLATAFORMA` | Linux ainda não: importar num Mac ou Windows |
+| `E_IMPORTADOR_IDS` | algum número de atividade ou ligação mudaria: nada gravado; mostrar ao usuário e relatar |
+| `E_IMPORTADOR_VAZIO` | o processo não tem atividade no servidor |
+| `E_IMPORTADOR_FALHOU`, `E_IMPORTADOR_PROCESS_INVALIDO` | conferir Java x64 (`FLUIG_MCP_JAVA_IMPORTADOR`) e a mensagem; relatar |
+| `W_IMPORTADOR_ITENS_DESCONHECIDOS` | campos que o Studio da versão não conhece; ícone e categoria voltam do servidor na publicação 2.0 |
+| `W_IMPORTADOR_SUBSTITUTO`, `W_IMPORTADOR_SUBPROCESSOS` | repassar ao usuário |

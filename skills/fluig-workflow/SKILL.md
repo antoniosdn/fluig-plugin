@@ -250,20 +250,53 @@ O JS da tela consome a variável que **este** form injeta; não inventar outra.
 - [ ] Pai-filho: `___N` em form/tela; chave sem `___` em `addCardChild`
 - [ ] Service task relança erro quando existe trilha de erro
 - [ ] Nenhuma integração alterada sem pedido explícito
-- [ ] `.process` alterado: `python3 <dir desta skill>/scripts/verificar_process.py <arquivo>` com 0 problema(s)
+- [ ] `.process` alterado: `bpmn validate` com código 0 e `python3 <dir desta skill>/scripts/verificar_process.py <arquivo>` com 0 problema(s)
+- [ ] ECMA 5 (sem `let`/`const`/arrow/template literal)
+- [ ] Publicação via `fluig-cli`, só com autorização
 
 ## Editar o `.process` (diagrama Graphiti)
+
+**Caminho padrão: a CLI `fluig-bpmn`**, da extensão Fluiggers, embutida no mcp-fluig (`FLUIG_MCP_DIR`; sem
+VS Code, Eclipse nem Java). Toda saída é JSON.
+
+```bash
+F="$FLUIG_MCP_DIR/server.js"
+node "$F" bpmn describe workflow/diagrams/<proc>.process                  # elementos, fluxos, validação
+node "$F" bpmn describe workflow/diagrams/<proc>.process --element <id>   # propriedades e opções de um elemento
+node "$F" bpmn ops [tipo]                                                  # operações aceitas, com exemplo
+node "$F" bpmn catalog workflow/diagrams/<proc>.process roles --search <texto>
+node "$F" bpmn apply workflow/diagrams/<proc>.process --ops @mudanca.ops.json --dry-run
+node "$F" bpmn apply workflow/diagrams/<proc>.process --ops @mudanca.ops.json
+node "$F" bpmn validate workflow/diagrams/<proc>.process                  # código 1 = erro
+node "$F" bpmn render workflow/diagrams/<proc>.process --out <pasta temporária>/<proc>.png
+```
+
+- `apply` aplica as operações em ordem e grava só se todas passarem (backup em `.fluig-bpmn/backups`).
+  Âncoras, `/0/@connections.N`, scripts vinculados e literais ficam como o editor visual deixaria.
+- Operações mais usadas: `updateTaskAssignment` (atribuição), `updateGatewayBranches` (condições e fluxo
+  padrão), `createConnectedTask`/`createConnectedGateway`, `createConnection`, `reconnectSequenceFlow`,
+  `deleteElements`, `updateProperties`, `updateTaskDeadline`, `openTaskScript` (vincula e cria o script).
+- `convertTask` recria a atividade: id e `WKNumState` mudam (voltam em `newId`/`newActivityId`); atualize
+  os scripts que citam o número antigo.
+- Catálogos de usuários, papéis e grupos vêm do cache `.fluig-bpmn/catalogs` que o editor visual grava;
+  sem ele, confira os códigos no servidor (fluigcli) antes de escrever a operação.
+- Depois: `node "$F" regenerar workflow/diagrams/<proc>.process <1.8.2|2.0>` refaz ECM30 e SVG (gerador
+  TypeScript da Fluiggers, sem Java) e `fluig_flow_deploy` publica.
+
+**Edição manual do XML** (só o que nenhuma operação cobre):
 
 - Cada `<connections>` é referenciada por `/0/@connections.N`: N é a **posição na ordem do arquivo**
   (a partir de 0), não o id do flow. A `anchors.0` de cada atividade lista as conexões em
   `outgoingConnections` e `incomingConnections`. Inserir, remover ou reordenar uma conexão desloca o
   índice de todas as seguintes; por isso, conexões e atividades novas vão **no fim** dos seus blocos.
 - Os `<children>` de primeiro nível podem aparecer depois das conexões e dos `<styles>`: conte todos.
-- Referência errada aparece no validador do VS Code como POS-003 (origem) ou POS-004 (destino).
+- Referência errada aparece no validador como POS-003 (origem) ou POS-004 (destino).
   `scripts/verificar_process.py <arquivo> --corrigir` recalcula as referências sem mexer no resto.
+
+Nos dois casos:
+
 - Tarefa de serviço em segundo plano (`executionType="1"`) precisa de evento intermediário de erro
   anexo (`attachedEvents` → `BpmnIntermediateEvent` tipo 43 → tarefa de tratamento que volta para a
   integração); sem ele o `releaseProcess` recusa a versão (o script acusa como EXE-001). Na
   movimentação (`executionType="2"`) não é exigido.
-- [ ] ECMA 5 (sem `let`/`const`/arrow/template literal)
-- [ ] Publicação via `fluig-cli`, só com autorização
+- Feche com `bpmn validate` (código 0) e `verificar_process.py` (0 problema(s)).

@@ -3,9 +3,10 @@ name: fluig-preparar
 description: >
   Confere a máquina e o projeto do cliente para o plugin fluig e diz, item a item, o que está ok e o
   que falta, com o comando de instalação: fluigcli (≥ 0.9.6) com servidor cadastrado; Node 20+,
-  Python 3, Chrome/Chromium e Java 8+; mcp-fluig do fork antoniosdn/fluig-mcp (o único com o gerador
-  de fluxo fluig_flow_*), com dependências, FLUIG_MCP_DIR e registro como servidor MCP; conversor do
-  Fluig Studio no cache do mcp-fluig; .gitignore cobrindo as credenciais. Só lê; clone, npm install,
+  Python 3 e Chrome/Chromium; mcp-fluig do fork antoniosdn/fluig-mcp (o único com o gerador
+  de fluxo fluig_flow_* e a CLI fluig-bpmn embutida), com dependências, FLUIG_MCP_DIR e registro como
+  servidor MCP; opcionais, só para importar processo do servidor: Java 8+ e o importador do Fluig
+  Studio no cache do mcp-fluig; .gitignore cobrindo as credenciais. Só lê; clone, npm install,
   claude mcp add, FLUIG_MCP_DIR, conversor e .gitignore só com autorização do usuário. Use quando o
   usuário pedir para preparar, configurar ou conferir o ambiente, instalar o mcp-fluig ou o conversor,
   perguntar "o que falta para usar o plugin", começar em máquina ou projeto novo, ou quando outra
@@ -92,10 +93,14 @@ Peça: `scripts/conferir_ambiente.py` (só leitura; Python 3.8+ sem dependência
 - fluigcliHelper (`fluigcli server install-helper`) só quando um comando sair com exit 7
   (skill `fluig-cli`); não faz parte desta conferência.
 
-### Node 20+, Python 3, Chrome/Chromium, Java 8+
+### Node 20+, Python 3, Chrome/Chromium; Java 8+ (opcional)
 
 Só conferir e orientar. Node 20.6+ (o registro com `--env-file` exige). Navegador: Chrome,
-Chromium ou Brave (camada 2 do `fluig-teste`). Java: o mcp-fluig procura `FLUIG_MCP_JAVA` →
+Chromium ou Brave (camada 2 do `fluig-teste`). Java **não é preciso** para gerar, editar, regenerar nem
+publicar processo (o ECM30 sai do gerador TypeScript da Fluiggers embutido no mcp-fluig, e o `.process` se
+edita com `fluig-mcp bpmn`). Só a importação (`fluig_flow_import`) e o `conversor: "oficial"` usam Java
+(x64; no Mac com chip Apple, sob Rosetta: `FLUIG_MCP_JAVA_IMPORTADOR`). Sem Java, o script dá `AVISO`, não
+`FALTA`. O mcp-fluig procura `FLUIG_MCP_JAVA` →
 `JAVA_HOME` → `java` do PATH, e o script faz o mesmo. Sugestões: Node LTS em nodejs.org (ou
 `brew install node`/nvm), JDK Temurin em adoptium.net (ou `brew install --cask temurin`).
 
@@ -109,7 +114,7 @@ do projeto e em lugares comuns (`~/DESENV/mcp-fluig`, `~/fluig-mcp` …) e confe
 | `server.js` na pasta | `git clone https://github.com/antoniosdn/fluig-mcp.git <pasta>` e `cd <pasta> && npm install` (perguntar a pasta; sugerir `~/DESENV/mcp-fluig`) |
 | `git remote get-url origin` contém `antoniosdn/fluig-mcp` | original `alucardigo/fluig-mcp`: avisar que **não tem o gerador de fluxo** e propor clonar o fork em outra pasta; outro origin: `AVISO`, decide a linha de baixo |
 | `node_modules/@modelcontextprotocol/sdk` | `cd <pasta> && npm install` |
-| `node server.js --list` lista as 5 `fluig_flow_*` (não carrega credencial) | fork desatualizado: `git pull && npm install` na pasta (com autorização; antes, `git status` para não atropelar mudança local) |
+| `node server.js --list` lista as `fluig_flow_*` (não carrega credencial) e `node server.js bpmn help` responde | fork desatualizado: `git pull && npm install` na pasta (com autorização; antes, `git status` para não atropelar mudança local) |
 
 ### FLUIG_MCP_DIR
 
@@ -143,8 +148,11 @@ claude mcp add fluig --scope local -- node --env-file=<projeto>/.fluigcli/<servi
 - Com `FLUIG_READONLY=1` no `.env`, `fluig_flow_deploy` some (validar e gerar seguem).
 - Registro novo vale em sessão nova.
 
-### Conversor do Fluig Studio (ECM30 oficial)
+### Conversor e importador do Fluig Studio (opcional: só para importar)
 
+Só para `fluig_flow_import` (nova versão de processo que está no servidor sem `.process` no projeto) e
+para `conversor: "oficial"`. Quem não importa processo não precisa: não oferecer a instalação sem esse uso.
+`instalar-conversor` traz o conversor e o importador (17 JARs a mais; `--sem-importador` pula).
 Cache em `~/.fluig-mcp` (ou `FLUIG_MCP_CACHE`), uma vez por máquina. O script confere presença
 (`studio/<versão>/manifesto.json`) e a integridade pela mesma função que o mcp-fluig usa ao gerar.
 
@@ -160,8 +168,8 @@ Cache em `~/.fluig-mcp` (ou `FLUIG_MCP_CACHE`), uma vez por máquina. O script c
 - O 2.0.0.2 só entra por `--de`. Sem ele, `versaoAlvo` 1.8.2 usa o 1.8.2.0 normalmente; para
   `versaoAlvo` 2.0 é preciso o 2.0.0.2.
 - Cache inválido (`E_CONVERSOR_CACHE`): reinstalar com `--forcar`.
-- Sem conversor, o `fluig-fluxo` gera pelo plano B (`W_ECM30_NAO_OFICIAL`) e alguns casos são
-  recusados: dá para seguir, mas avisar.
+- Sem conversor, `fluig_flow_import` falha com `E_IMPORTADOR_AUSENTE`; gerar, regenerar e publicar
+  seguem normais.
 
 ### .gitignore do projeto
 
@@ -171,7 +179,7 @@ avisar o usuário: tirar do índice e trocar a senha é decisão dele).
 
 ## Como esta skill conversa com as outras
 
-- `fluig-fluxo`: pré-requisitos 1 (ferramentas `fluig_flow_*`) e 4 (conversor) vêm daqui.
+- `fluig-fluxo`: pré-requisito 1 (ferramentas `fluig_flow_*`) e, para importar, Java + importador vêm daqui.
 - `fluig-executor` / `fluig-revisor`: sem `FLUIG_MCP_DIR`, param e apontam para esta skill.
 - `fluig-teste`: fluigcli com servidor `hml`/`dev`, Python 3, Chrome e Node (camada 3).
 - `fluig-cli`: uso do fluigcli depois de instalado; helper no servidor.

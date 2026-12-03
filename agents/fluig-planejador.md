@@ -73,6 +73,16 @@ leem e gravam; o que publicar e em que ordem; suíte de testes (cenários por fi
   - Step `[executor]` que precisa dos arquivos do escritor (ex.: publicar o formulário) leva
     também `(depois do escritor)`. Os dois rodam em paralelo: steps de um não podem tocar arquivo
     do outro.
+- **Mudança no diagrama (`.process` existente):** escreva as operações da CLI `fluig-bpmn` (embutida
+  no mcp-fluig, sem VS Code nem Java) num arquivo `plano-<descricao>.ops.json` ao lado do plano e cite-o
+  no step. Monte cada operação a partir de `node "$FLUIG_MCP_DIR/server.js" bpmn ops <tipo>` (payload de
+  exemplo) e dos valores atuais de `... bpmn describe <arquivo.process> --element <id>`; atribuição por
+  papel/grupo/usuário com os códigos de `... bpmn catalog <arquivo> roles|groups|users` ou do servidor.
+  **Confirme** com `... bpmn apply <arquivo> --ops @<arquivo.ops.json> --dry-run`: só entra no plano o que
+  voltou `"ok": true` (o dry-run não grava). Mudança que nenhuma operação cobre: diga isso no step e
+  descreva a edição do XML. `convertTask` muda id e `WKNumState`: liste os scripts que citam o número
+  antigo. O step leva a `versaoAlvo` (`1.8.2` ou `2.0`) para o `regenerar`; o conversor do Studio
+  (`--oficial`, Java) só se houver motivo, escrito no step.
 - **Confira o que você mesmo escreveu:** toda conta de data/prazo citada em texto de ajuda ou
   regra (faça a conta), todo nome que precisa existir no servidor (categoria, papel, dataset,
   processo, formulário) e todo campo de `startProcess` contra o HTML de destino.

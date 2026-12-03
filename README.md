@@ -54,7 +54,7 @@ Nem tudo é necessário para tudo. Instale conforme o que for usar.
 A skill **`fluig-preparar`** confere a máquina e o projeto e diz, item a item, o que está ok e o
 que falta, com o comando de instalação. Peça no projeto do cliente ("prepara o ambiente do
 plugin fluig", ou `/fluig:fluig-preparar`). Ela só lê; clonar e instalar o mcp-fluig, registrar o
-servidor MCP, definir `FLUIG_MCP_DIR` e instalar o conversor do Studio ela faz só com sua
+servidor MCP, definir `FLUIG_MCP_DIR` e (para importar processo) instalar o importador do Studio ela faz só com sua
 autorização, item a item. Senha nunca passa pela conversa. O script de conferência também roda
 sozinho, a partir do plugin instalado:
 
@@ -69,9 +69,9 @@ python3 "$(ls -d ~/.claude/plugins/cache/*/fluig/*/skills/fluig-preparar/scripts
 | Python 3 | scripts de teste e de conferência do `.process` | `fluig-teste`, `fluig-workflow` |
 | Google Chrome ou Chromium | formulário em navegador headless (camada 2) | `fluig-teste` |
 | Node.js (20+ para o mcp-fluig) | `proxy_tela.mjs` (camada 3) e o mcp-fluig | `fluig-teste`, `fluig-fluxo` |
-| [mcp-fluig](https://github.com/antoniosdn/fluig-mcp), **do fork antoniosdn** (o gerador de fluxo não existe no original), registrado como servidor MCP, e `FLUIG_MCP_DIR` apontando para a pasta dele | gerar/validar/publicar fluxo de processo; versão de processo com imagem | `fluig-fluxo`, `fluig-executor`, `fluig-revisor` |
-| Java 8+ e o conversor do Fluig Studio no cache do mcp-fluig (`fluig-mcp instalar-conversor`) | ECM30 oficial do processo | `fluig-fluxo` |
-| Extensão [Fluiggers](https://github.com/fluiggers/fluig-vscode-extension) no VS Code | conferir e ajustar o `.process` gerado | `fluig-fluxo` (recomendado) |
+| [mcp-fluig](https://github.com/antoniosdn/fluig-mcp), **do fork antoniosdn** (o gerador de fluxo não existe no original), registrado como servidor MCP, e `FLUIG_MCP_DIR` apontando para a pasta dele | gerar/validar/publicar fluxo de processo; editar o `.process` (`fluig-mcp bpmn`) e gerar o ECM30 sem Java; versão de processo com imagem | `fluig-fluxo`, `fluig-workflow`, `fluig-planejador`, `fluig-executor`, `fluig-revisor` |
+| Java 8+ e o importador do Fluig Studio no cache do mcp-fluig (`fluig-mcp instalar-conversor`), **opcional** | só importar processo do servidor com os números das atividades (`fluig_flow_import`) | `fluig-fluxo` |
+| Extensão [Fluiggers](https://github.com/fluiggers/fluig-vscode-extension) no VS Code, **opcional** | ajustar o `.process` visualmente (a CLI `fluig-mcp bpmn` faz o mesmo sem VS Code) | `fluig-fluxo` |
 
 Detalhes de cada um estão em `fluig-preparar`, na própria skill (seção de pré-requisitos) e no
 README do mcp-fluig.
@@ -181,13 +181,13 @@ descrição ──► conversa ──► spec v1 (JSON) ──► validate ─�
    - `workflow/diagrams/<processId>.process`: o diagrama editável, montado com as mesmas funções da
      extensão Fluiggers e relido contra a spec antes de gravar;
    - `workflow/.resources/<processId>.ecm30.xml`: o XML que o Fluig importa, gerado pelo
-     **conversor oficial do Fluig Studio** (ou por um gerador próprio, com aviso, se o conversor
-     não estiver instalado);
+     **gerador TypeScript da extensão Fluiggers** embutido no mcp-fluig, sem Java nem Studio (o
+     conversor do Studio fica opcional, `conversor: "oficial"`);
    - `workflow/.resources/<processId>.processimage.svg`: a imagem do diagrama;
    - `workflow/scripts/<processId>.servicetaskN.js` vazio para cada serviço (o Fluig não libera
      serviço sem script).
-6. **Conferência no VS Code.** O usuário abre o `.process` na Fluiggers e ajusta layout, nomes e
-   atribuições. A partir daqui o `.process` é a fonte da verdade; mudança de desenho volta para
+6. **Conferência.** O usuário vê o desenho (`fluig-mcp bpmn render` ou a Fluiggers no VS Code) e
+   pede ajustes de layout, nomes e atribuições, feitos com `fluig-mcp bpmn apply` ou no editor visual. A partir daqui o `.process` é a fonte da verdade; mudança de desenho volta para
    ele, não para a spec (`fluig_flow_regenerate` refaz ECM30 e SVG).
 7. **Publicação** (`fluig_flow_deploy`). Só em servidor de teste e só com autorização na conversa,
    depois de mostrar processo, versão alvo, origem e servidor. Publica a versão com a imagem e os
@@ -198,7 +198,7 @@ processo.
 
 ### O que a spec v1 cobre
 
-| Cobre | Fica fora (ajustar no VS Code depois) |
+| Cobre | Fica fora (ajustar no `.process` depois: `fluig-mcp bpmn` ou VS Code) |
 |---|---|
 | Início, fim, cancelamento, fim terminativo, atividade humana, gateway exclusivo e paralelo (abertura e junção) | Subprocesso, eventos de mensagem e sinal, timer |
 | Serviço automatizado (assíncrono, com captura de erro e atividade de tratamento) e imediato | Ligação automática por prazo, escalonamento, notificações, raias |
@@ -206,8 +206,9 @@ processo.
 | Condição por campo do formulário (10 operadores) ou JavaScript | Nome da condição |
 | Retorno nas ligações; versão alvo 1.8.2 ou 2.0 | Categoria e ícone em processo novo; scripts de evento |
 
-O que fica fora sai como base pela spec e é ajustado na Fluiggers; a publicação segue pelo
-`.process` com o conversor oficial. Também dá para ler um processo existente como spec
+O que fica fora sai como base pela spec e é ajustado no `.process`; a publicação segue pelo
+`.process`. Para nova versão de processo que já está no servidor, `fluig_flow_import` traz o `.process`
+com os números das atividades (único passo que usa Java e o Studio). Também dá para ler um processo existente como spec
 (`fluig_flow_read`), com a lista do que a spec não guarda antes de regerar.
 
 ### Do que depende
@@ -216,9 +217,10 @@ O que fica fora sai como base pela spec e é ajustado na Fluiggers; a publicaç�
 |---|---|
 | **mcp-fluig** ([antoniosdn/fluig-mcp](https://github.com/antoniosdn/fluig-mcp)) | Servidor MCP com as ferramentas `fluig_flow_validate`, `generate`, `regenerate`, `read` e `deploy`. É um fork do [alucardigo/fluig-mcp](https://github.com/alucardigo/fluig-mcp); **o gerador de fluxo só existe no fork**. Node.js 20+. |
 | **Recorte da Fluiggers 3.0.1** (dentro do mcp-fluig) | Monta e valida o `.process` com o mesmo código que a extensão usa ao editar, sem precisar do VS Code. |
-| **Conversor do Fluig Studio** + Java 8+ | Gera o ECM30 oficial. Instalado uma vez por máquina no cache do mcp-fluig (`fluig-mcp instalar-conversor --de <plugins do Studio ou studio.zip>`; aceita 1.8.2.0 e 2.0.0.2). Os JARs são da TOTVS/Eclipse e não são distribuídos. Sem ele, o ECM30 sai do gerador próprio, com aviso, e alguns casos são recusados. |
+| **Gerador de ECM30 e CLI `fluig-bpmn` da Fluiggers 3.0.4** (dentro do mcp-fluig, build do fork [antoniosdn/fluig-vscode-extension](https://github.com/antoniosdn/fluig-vscode-extension) com as correções de [fluiggers/fluig-vscode-extension#103](https://github.com/fluiggers/fluig-vscode-extension/pull/103)) | Gera o ECM30 sem Java nem Studio e edita o `.process` por operações JSON (`fluig-mcp bpmn`), sem VS Code. |
+| **Importador e conversor do Fluig Studio** + Java 8+ x64 (opcional) | Só para `fluig_flow_import` (e `conversor: "oficial"`). Instalado uma vez por máquina no cache do mcp-fluig (`fluig-mcp instalar-conversor --de <plugins do Studio ou studio.zip>`; aceita 1.8.2.0 e 2.0.0.2). Os JARs são da TOTVS/Eclipse e não são distribuídos. |
 | **Servidor Fluig de teste** | Validação de papéis, campos e versão, e destino da publicação. Toda chamada leva `env: "teste"`. |
-| **Extensão Fluiggers no VS Code** (recomendada) | Conferir e ajustar o diagrama gerado. |
+| **Extensão Fluiggers no VS Code** (opcional) | Ajustar o diagrama visualmente. |
 
 Sem servidor MCP dá para gerar um esboço pela linha de comando
 (`node <mcp-fluig>/server.js gerar <spec.json> --projeto <pasta> <1.8.2|2.0>`), sem conferência
@@ -267,8 +269,8 @@ Studio, Chrome).
 | [totvs/fluig-agent-skills](https://github.com/totvs/fluig-agent-skills) | MIT | **Material incluído.** `context/`, `examples/widget`, `examples/layout` e as skills `fluig-scaffolding-*`, `fluig-style-guide-helpers`, `fluig-code-review`, `fluig-review-*`, `fluig-dark-mode`, `fluig-validate-security`, `fluig-optimize-performance`, `fluig-improve-accessibility` e `fluig-migrate-jquery-es6`. Testado pela TOTVS no Fluig 2.0 (Voyager); no 1.8.x, revisar o resultado. |
 | [alorenco/fluig-cli](https://github.com/alorenco/fluig-cli) | ver o repositório | **Ferramenta usada, não distribuída.** CLI não oficial, base da publicação, do `diff`, do `audit` e da camada de fluxo dos testes. A skill `fluig-cli` é texto próprio. |
 | [antoniosdn/fluig-mcp](https://github.com/antoniosdn/fluig-mcp) (mcp-fluig), fork de [alucardigo/fluig-mcp](https://github.com/alucardigo/fluig-mcp) | MIT | **Ferramenta usada, não distribuída.** Servidor MCP do Fluig criado por Rodrigo de Souza Faria; o gerador de fluxo (`fluig_flow_*`) foi acrescentado no fork. |
-| [fluiggers/fluig-vscode-extension](https://github.com/fluiggers/fluig-vscode-extension) | MIT | **Usada indiretamente.** O `.process` é gerado com funções da extensão (recorte que fica no mcp-fluig) e conferido nela no VS Code. |
-| Fluig Studio (TOTVS) e Eclipse | proprietária / EPL | **Usado na máquina do usuário.** O conversor ECM30 é instalado pelo mcp-fluig a partir do Studio; os JARs não vêm com este plugin. |
+| [fluiggers/fluig-vscode-extension](https://github.com/fluiggers/fluig-vscode-extension) | MIT | **Usada indiretamente.** O `.process`, o ECM30 e a CLI `fluig-bpmn` vêm de recortes da extensão que ficam no mcp-fluig (o gerador e a CLI, do fork antoniosdn/fluig-vscode-extension); o VS Code é opcional. |
+| Fluig Studio (TOTVS) e Eclipse | proprietária / EPL | **Usado na máquina do usuário, só para importar processo.** O importador e o conversor são instalados pelo mcp-fluig a partir do Studio; os JARs não vêm com este plugin. |
 | [matheusnevoa/fluig-tester](https://github.com/matheusnevoa/fluig-tester) | ver o repositório | **Inspiração.** Metodologia da skill `fluig-tester`; nenhum trecho copiado. |
 | [Wisleey/Skill-FLUIG-TOTVS-Cursor](https://github.com/Wisleey/Skill-FLUIG-TOTVS-Cursor) | ver o repositório | **Inspiração.** Protocolo da skill `fluig-workflow`; nenhum trecho copiado. |
 

@@ -85,29 +85,38 @@ Carregue a skill `fluig-cli`. Credenciais do servidor vêm do projeto:
 
 ### Versão nova de processo (diagrama) — só se o plano mandar explicitamente
 
-1. **Altere o `.process`** em `workflow/diagrams/<processId>.process` exatamente como o plano diz.
-   - **Conexões novas vão no fim do bloco de `<connections>`.** Cada conexão é referenciada por
-     `/0/@connections.N`, o índice na ordem do arquivo (não o id do flow), e a `anchors.0` de cada
-     atividade lista essas referências em `outgoingConnections`/`incomingConnections`. Inserir no meio
-     desloca o índice de todas as seguintes. Atividade nova: acrescente o `<children>` no fim também.
+Sem `FLUIG_MCP_DIR` (ou sem `$FLUIG_MCP_DIR/server.js`), pare e devolva
+`PENDENTE: FLUIG_MCP_DIR não definida — rodar a skill fluig-preparar` (mcp-fluig do fork
+https://github.com/antoniosdn/fluig-mcp; não procure nem clone por conta própria). Nada aqui usa VS Code,
+Eclipse, Fluig Studio nem Java.
+
+1. **Altere o `.process`** em `workflow/diagrams/<processId>.process` com as operações que o plano traz
+   (bloco JSON ou arquivo `.ops.json` citado no step), pela CLI `fluig-bpmn` embutida no mcp-fluig:
+   `node "$FLUIG_MCP_DIR/server.js" bpmn apply workflow/diagrams/<processId>.process --ops @<arquivo.ops.json> --dry-run`
+   e, se a saída tiver `"ok": true`, o mesmo comando sem `--dry-run`. A CLI aplica tudo ou nada, mantém
+   âncoras, `/0/@connections.N` e scripts vinculados como o editor visual, e faz backup em
+   `.fluig-bpmn/backups`. Não altere as operações: erro de operação (`"ok": false`) → `PENDENTE` com a
+   mensagem. Para conferir um elemento antes ou depois: `... bpmn describe <arquivo> --element <id>`.
+   - **Plano sem operações** (mudança que nenhuma operação de `bpmn ops` cobre, e o plano diz isso): edite o
+     XML exatamente como o plano diz. Conexão nova vai no fim de `<connections>` (cada conexão é
+     referenciada pelo índice `/0/@connections.N` na ordem do arquivo), atividade nova no fim dos
+     `<children>`.
    - **Tarefa de serviço em segundo plano** (`executionType="1"`) só é liberada pelo Fluig com evento
      intermediário de erro anexo (`attachedEvents` → `BpmnIntermediateEvent` tipo 43 → tarefa de
      tratamento). Se o plano pede `executionType="1"` sem esse evento, devolva `PENDENTE`.
-   - **Verifique e corrija as referências** antes de salvar no VS Code (localize o script uma vez:
-     `W=$(ls -d ~/.claude/plugins/cache/*/fluig/*/skills/fluig-workflow/scripts 2>/dev/null | sort -V | tail -1)`):
+   - **Confira** depois de gravar: `node "$FLUIG_MCP_DIR/server.js" bpmn validate workflow/diagrams/<processId>.process`
+     deve sair com código 0, e
      `python3 "$W"/verificar_process.py workflow/diagrams/<processId>.process --corrigir`
-     Deve terminar com 0 problema(s). `EXE-001` restante → `PENDENTE`. Se o script não conseguir
-     corrigir (ERRO), pare e devolva `PENDENTE`; não ajuste as âncoras à mão.
-2. **Regeneração** pela linha de comando do mcp-fluig (sem credencial; não depende do VS Code).
-   Sem `FLUIG_MCP_DIR` (ou sem `$FLUIG_MCP_DIR/server.js`), pare e devolva
-   `PENDENTE: FLUIG_MCP_DIR não definida — rodar a skill fluig-preparar` (mcp-fluig do fork
-   https://github.com/antoniosdn/fluig-mcp; não procure nem clone por conta própria):
-   `node "$FLUIG_MCP_DIR/server.js" regenerar workflow/diagrams/<processId>.process <versaoAlvo> --oficial`
+     (localize o script uma vez: `W=$(ls -d ~/.claude/plugins/cache/*/fluig/*/skills/fluig-workflow/scripts 2>/dev/null | sort -V | tail -1)`)
+     deve terminar com 0 problema(s). `EXE-001` restante, erro do `validate` ou ERRO do script → `PENDENTE`;
+     não ajuste as âncoras à mão.
+2. **Regeneração** pela linha de comando do mcp-fluig (sem credencial, sem Java):
+   `node "$FLUIG_MCP_DIR/server.js" regenerar workflow/diagrams/<processId>.process <versaoAlvo>`
    `<versaoAlvo>` é a versão do Fluig que o plano indica (`1.8.2` ou `2.0`); plano sem ela → `PENDENTE`.
    O comando regrava `workflow/.resources/<processId>.ecm30.xml` e `<processId>.processimage.svg` com os
    scripts atuais de `workflow/scripts`. Saída com `ERRO:` → `PENDENTE` com a mensagem (códigos em
-   `skills/fluig-fluxo/references/codigos.md`); aviso `W_ECM30_NAO_OFICIAL` (conversor do Studio ausente)
-   vai no relatório, não bloqueia.
+   `skills/fluig-fluxo/references/codigos.md`); avisos (`W_GERADOR` etc.) vão no relatório, não bloqueiam.
+   Use `--oficial` (conversor do Studio, exige Java e `instalar-conversor`) só se o plano mandar.
 3. **Valide o ecm30** regenerado: cada `<WorkflowProcessEvent>` igual ao script local; atividades,
    caminhos e condições iguais ao publicado, salvo o que o plano muda. Diferença inesperada → `PENDENTE`.
 4. **Não publique.** A versão sai pela ferramenta MCP `fluig_flow_deploy`, chamada pela sessão principal
@@ -129,8 +138,8 @@ Nunca faça `git commit` nem `git push`: isso é do orquestrador, a pedido do us
 
 O plano traz a spec v1 (ou o caminho de um `.json`) e a `versaoAlvo`. Carregue a skill `fluig-fluxo`.
 Sem `FLUIG_MCP_DIR` (ou sem `$FLUIG_MCP_DIR/server.js`), pare com `PENDENTE: FLUIG_MCP_DIR não definida — rodar a skill fluig-preparar`.
-Gere com `node "$FLUIG_MCP_DIR/server.js" gerar <spec.json> --projeto <raiz absoluta do projeto> <versaoAlvo> --oficial`
-(`--sobrescrever` só se o plano disser). Saída com erro, ou spec que precise de mudança → `PENDENTE` (não
+Gere com `node "$FLUIG_MCP_DIR/server.js" gerar <spec.json> --projeto <raiz absoluta do projeto> <versaoAlvo>`
+(`--oficial` só se o plano mandar; `--sobrescrever` só se o plano disser). Saída com erro, ou spec que precise de mudança → `PENDENTE` (não
 edite a spec por conta própria). No relatório: arquivos gerados, scripts vazios criados e os avisos.
 Não publique: a publicação do fluxo gerado é `fluig_flow_deploy`, feita pela sessão principal com autorização.
 
