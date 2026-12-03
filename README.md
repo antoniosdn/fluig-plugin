@@ -108,7 +108,7 @@ esta é uma cópia para consulta.
 
 Para mudança em vários arquivos, versão nova de processo ou qualquer coisa com risco no Rhino:
 
-1. **Planejar** com o agente `fluig-planejador` (Opus medium), que levanta nos fontes e no servidor
+1. **Planejar** com o agente `fluig-planejador` (Opus high), que levanta nos fontes e no servidor
    e grava o `plano-<descricao>.md` na raiz, sem ocupar o contexto da sessão principal. Regra de
    cliente: devolve as dúvidas (`perguntar`) ou aplica a sugestão (`aplicar-sugestoes`, quando o
    projeto define).

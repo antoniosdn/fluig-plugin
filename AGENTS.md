@@ -44,7 +44,7 @@ Tabela canônica de pedido → skill (o `README.md` repete esta tabela para leit
 
 | Agente | Modelo | Papel |
 |---|---|---|
-| `fluig-planejador` | Opus medium | Levanta (fontes e servidor, só leitura) e grava o `plano-*.md`; devolve resumo curto ao orquestrador. Modo `aplicar-sugestoes` ou `perguntar` para regra de cliente |
+| `fluig-planejador` | Opus high | Levanta (fontes e servidor, só leitura) e grava o `plano-*.md`; devolve resumo curto ao orquestrador. Modo `aplicar-sugestoes` ou `perguntar` para regra de cliente |
 | `fluig-escritor` | Haiku | Escreve só os steps `[escritor]` do plano (formulário — HTML, JS de form, ajuda, eventos do form — e cópias idênticas), quando o plano traz tudo; não publica. Roda em paralelo com o executor |
 | `fluig-executor` | Sonnet medium | Implementa um `plano-*.md` aprovado; publica com fluigcli só quando o plano manda. Versão de processo: edita o `.process`, regenera ECM30 + SVG com `fluig-mcp regenerar` e deixa a publicação para `fluig_flow_deploy` na sessão principal |
 | `fluig-revisor` | Opus high | Revisa o `git diff` contra o plano e o servidor (só leitura) |
