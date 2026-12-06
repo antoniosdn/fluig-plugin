@@ -57,13 +57,10 @@ Não usar:
    projeto, `fluig_version` (env teste) mostra o host.
 3. `fluig_flow_deploy` some quando o servidor MCP roda com `FLUIG_READONLY=1` ("Ferramenta desconhecida
    ... FLUIG_READONLY"). Validar e gerar continuam funcionando.
-4. **ECM30 sem Java:** `regenerate`, `generate` e `deploy` geram o ECM30 com o gerador TypeScript da extensão
-   Fluiggers embutido no mcp-fluig (`conversor: "auto"` = `"fluiggers"`); não precisam de Java, Fluig Studio
-   nem VS Code. O conversor do Studio (`conversor: "oficial"`) fica para comparação e exige Java 8+ e
-   `fluig-mcp instalar-conversor` (skill `fluig-preparar`). `fluig_flow_import` também não exige Java:
-   o importador TS (`importador: "fluiggers"`) roda em qualquer sistema, Linux inclusive; o Studio só
-   entra como gabarito opcional (seção "Baixar um processo existente"). `conversor: "proprio"` é o plano
-   B antigo (`W_ECM30_NAO_OFICIAL`), mantido só por compatibilidade.
+4. **Sem Java nem Fluig Studio:** `import`, `regenerate`, `generate` e `deploy` usam só o gerador e o importador
+   TypeScript da extensão Fluiggers embutidos no mcp-fluig (`conversor: "auto"`, o padrão); não precisam de
+   Java, Fluig Studio nem VS Code, e rodam em qualquer sistema, Linux inclusive. `conversor: "proprio"` é o
+   plano B antigo (`W_ECM30_NAO_OFICIAL`), mantido só por compatibilidade.
 5. Sem servidor MCP (só a máquina): `node <mcp-fluig>/server.js gerar <spec.json> --projeto <pasta> <1.8.2|2.0>`
    gera os três arquivos sem credencial, mas não confere papéis nem campos (`W_SEM_LOOKUP`). Serve para
    esboço, não para publicar.
@@ -211,11 +208,11 @@ Etapa que só é alcançada por prazo (escalonar se não aprovar em N dias): na 
 O servidor não guarda o `.process` do Studio; o que ele tem é o `.ecm30.xml` e o SVG publicado
 (`fluig_process_export_xml`, `fluig_process_diagram_get`).
 
-**Caminho padrão: `fluig_flow_import`** (`processId`, `version` opcional, `versaoAlvo`, `importador`,
+**Caminho padrão: `fluig_flow_import`** (`processId`, `version` opcional, `versaoAlvo`,
 `projeto` = raiz absoluta, `env: "teste"`), ou na CLI:
 
 ```
-fluig-mcp importar <arquivo.ecm30.xml> --projeto <pasta> <1.8.2|2.0> [--importador comparar|fluiggers|oficial | --oficial | --fluiggers] [--sobrescrever]
+fluig-mcp importar <arquivo.ecm30.xml> --projeto <pasta> <1.8.2|2.0> [--sobrescrever]
 ```
 
 O `.process` sai com os ids iguais aos números do servidor (`task30`, `flow31`), raias, atribuições,
@@ -223,28 +220,16 @@ scripts de evento e literais; antes de gravar, confere que nenhum número mudou 
 gravado). O processId pode ter espaço e acento (ex.: `reembolso - Solicitação de Reembolso`): importa
 com SVG, e `regenerar` e `fluig_flow_deploy` aceitam.
 
-`importador`:
+O importador é só o TypeScript do fork da extensão Fluiggers (sem Java, Studio nem Eclipse; qualquer sistema,
+Linux inclusive). Modelo, scripts, literais e desenho saem iguais aos do Studio. Não há mais modo
+`comparar`/`oficial` nem parâmetro `importador`; o resultado não traz `gravado`, `versaoStudio`, `java` nem `comparacao`.
 
-- `fluiggers`: importador em TypeScript do fork da extensão. Sem Java, Studio nem Eclipse; roda em
-  qualquer sistema, Linux inclusive. Modelo, scripts, literais e desenho saem iguais aos do Studio.
-- `comparar` (**padrão** durante o período de comparação): roda o TS e o Studio no mesmo ECM30 e compara
-  (`comparacao: { igual, diferencas[] }` no resultado). Com os dois importando, grava o do Studio.
-  - `W_IMPORTADOR_DIVERGE`: avisar o usuário e mostrar a diferença (o aviso resume; os dois `.process` e o
-    `diferencas.json` ficam em `workflow/.resources/.comparacao/<processId>.<carimbo>/`). **Não repetir
-    com outro modo por conta própria.**
-  - `W_IMPORTADOR_SEM_GABARITO` (Studio fora do cache, sem Java x64, Linux) ou `W_IMPORTADOR_STUDIO_FALHOU`
-    (o Studio caiu sem julgar o ECM30): gravou o do TS. Seguir; não é divergência.
-- `oficial`: só o importador do Studio, pela ponte Java. Exige Java 8+ x64 e o importador no cache
-  (`fluig-mcp instalar-conversor`; skill `fluig-preparar`), macOS ou Windows. `E_IMPORTADOR_AUSENTE` e
-  `E_IMPORTADOR_PLATAFORMA` só aparecem aqui: usar `fluiggers`.
-
-O fluxo inteiro fica sem Java: `fluig_flow_import` → editar o `.process` (`fluig-workflow`,
+Importar, gerar e regenerar não precisam de Java. O fluxo inteiro: `fluig_flow_import` → editar o `.process` (`fluig-workflow`,
 `fluig-mcp bpmn apply`) → `fluig_flow_regenerate` → `fluig_flow_deploy` com `processo` e `novo: false`.
 Processo sem evento final importa com `W_IMPORTADOR_SEM_EVENTO_FINAL`, mas sem ECM30 nem SVG: incluir o
 evento final antes de regenerar. Demais códigos: `references/codigos.md`, seção 5.
 
-**Plano B: reconstrução pela spec (com perdas).** Só quando a importação recusa o processo nos dois
-importadores (`fluiggers` e `oficial`):
+**Plano B: reconstrução pela spec (com perdas).** Só quando a importação recusa o processo:
 
 1. Scripts e formulário pelo fluigcli (skill `fluig-cli`): `workflow import <processId>` e
    `form import <nome>`. Rodar antes do passo 3: o ECM30 regenerado leva os scripts de `workflow/scripts`.

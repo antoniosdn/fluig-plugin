@@ -116,7 +116,6 @@ Eclipse, Fluig Studio nem Java.
    O comando regrava `workflow/.resources/<processId>.ecm30.xml` e `<processId>.processimage.svg` com os
    scripts atuais de `workflow/scripts`. Saída com `ERRO:` → `PENDENTE` com a mensagem (códigos em
    `skills/fluig-fluxo/references/codigos.md`); avisos (`W_GERADOR` etc.) vão no relatório, não bloqueiam.
-   Use `--oficial` (conversor do Studio, exige Java e `instalar-conversor`) só se o plano mandar.
 3. **Valide o ecm30** regenerado: cada `<WorkflowProcessEvent>` igual ao script local; atividades,
    caminhos e condições iguais ao publicado, salvo o que o plano muda. Diferença inesperada → `PENDENTE`.
 4. **Não publique.** A versão sai pela ferramenta MCP `fluig_flow_deploy`, chamada pela sessão principal
@@ -139,7 +138,7 @@ Nunca faça `git commit` nem `git push`: isso é do orquestrador, a pedido do us
 O plano traz a spec v1 (ou o caminho de um `.json`) e a `versaoAlvo`. Carregue a skill `fluig-fluxo`.
 Sem `FLUIG_MCP_DIR` (ou sem `$FLUIG_MCP_DIR/server.js`), pare com `PENDENTE: FLUIG_MCP_DIR não definida — rodar a skill fluig-preparar`.
 Gere com `node "$FLUIG_MCP_DIR/server.js" gerar <spec.json> --projeto <raiz absoluta do projeto> <versaoAlvo>`
-(`--oficial` só se o plano mandar; `--sobrescrever` só se o plano disser). Saída com erro, ou spec que precise de mudança → `PENDENTE` (não
+(`--sobrescrever` só se o plano disser). Saída com erro, ou spec que precise de mudança → `PENDENTE` (não
 edite a spec por conta própria). No relatório: arquivos gerados, scripts vazios criados e os avisos.
 Não publique: a publicação do fluxo gerado é `fluig_flow_deploy`, feita pela sessão principal com autorização.
 
