@@ -21,7 +21,7 @@ Tabela canônica de pedido → skill (o `README.md` repete esta tabela para leit
 
 | Pedido | Skill |
 |---|---|
-| Preparar / conferir máquina e projeto (fluigcli, mcp-fluig do fork antoniosdn, `FLUIG_MCP_DIR`, registro MCP, importador do Studio, runtimes) | `fluig-preparar` |
+| Preparar / conferir máquina e projeto (fluigcli, mcp-fluig do fork antoniosdn, `FLUIG_MCP_DIR`, registro MCP, gabarito opcional do Studio, runtimes) | `fluig-preparar` |
 | Dataset novo, refatorar ou auditar (inclui dataset de ação `saveAndSendTask`/`startProcess`) | `dataset-fluig` |
 | Form, zoom, pai-filho, anexo | `form-fluig` |
 | Evento de workflow, `displayFields`/`enableFields`/`validateForm`, service task, gateway, `.process` | `fluig-workflow` |

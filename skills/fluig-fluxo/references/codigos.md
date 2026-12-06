@@ -124,7 +124,7 @@ Fontes: `artefatos.js`, `spec-process.js`, `regenerar.js`, `fluiggers-fork.js`, 
 | `E_LEITOR` | erro ao ler o `.process` ou o XML na comparação (`comparar.js`) | conferir o arquivo (encoding, XML bem formado); se o `.process` abre no VS Code, relatar como defeito do leitor |
 | `E_GERADO_ILEGIVEL` | "O XML gerado não foi lido de volta" | defeito do gerador: parar, mostrar a mensagem ao usuário e relatar (não contornar) |
 | `E_PLANO_B_RECUSADO` | "O gerador próprio recusa este processo" | só com `conversor: "proprio"`: usar o padrão (`auto`) |
-| `E_JAVA_AUSENTE`, `E_JAVA_VERSAO` | "Java 8 ou superior" | só em `oficial` e na importação: instalar Java ou definir `JAVA_HOME`/`FLUIG_MCP_JAVA` |
+| `E_JAVA_AUSENTE`, `E_JAVA_VERSAO` | "Java 8 ou superior" | só no `oficial` (conversor ou importador do Studio; no `comparar` vira `W_IMPORTADOR_SEM_GABARITO`): instalar Java ou definir `JAVA_HOME`/`FLUIG_MCP_JAVA`, ou usar o padrão |
 | `E_FONTE`, `E_ZIP`, `E_HASH`, `E_BAIXAR` | falhas do `instalar-conversor` | seguir a mensagem; `E_HASH` = arquivo recusado, nada gravado |
 | `E_SPEC` | CLI `gerar`: "Não foi possível ler a spec" | `spec.json` ilegível |
 
@@ -207,14 +207,25 @@ Do plano B (`gerar.js`; aparecem só junto de `W_ECM30_NAO_OFICIAL`):
 
 ## 5. Importação (`fluig_flow_import`, `fluig-mcp importar`)
 
-Único caminho que usa Java e o Studio. Fonte: `importar.js`.
+Fonte: `importar.js`, `regenerar.js` e a CLI do fork (`vendor/fluiggers-fork/fluig-bpmn.cjs`). Modos em
+`importador`: `fluiggers` (TS, sem Java), `comparar` (padrão no período de comparação) e `oficial` (Studio).
 
 | Código | O que fazer |
 |---|---|
-| `E_IMPORTADOR_AUSENTE`, `E_IMPORTADOR_CACHE` | importador do Studio não instalado ou cache inválido: `fluig-mcp instalar-conversor` (skill `fluig-preparar`) |
-| `E_IMPORTADOR_PLATAFORMA` | Linux ainda não: importar num Mac ou Windows |
 | `E_IMPORTADOR_IDS` | algum número de atividade ou ligação mudaria: nada gravado; mostrar ao usuário e relatar |
 | `E_IMPORTADOR_VAZIO` | o processo não tem atividade no servidor |
-| `E_IMPORTADOR_FALHOU`, `E_IMPORTADOR_PROCESS_INVALIDO` | conferir Java x64 (`FLUIG_MCP_JAVA_IMPORTADOR`) e a mensagem; relatar |
+| `E_IMPORTADOR_FALHOU`, `E_IMPORTADOR_PROCESS_INVALIDO` | o importador recusou o ECM30: mostrar a mensagem e relatar |
+| `E_IMPORTADOR_AUSENTE`, `E_IMPORTADOR_CACHE` | só no `oficial`: importador do Studio não instalado ou cache inválido. Usar `fluiggers`, ou `fluig-mcp instalar-conversor` (skill `fluig-preparar`) se o usuário quiser o Studio |
+| `E_IMPORTADOR_PLATAFORMA` | só no `oficial`/Studio: o Studio não roda nesta plataforma (Linux). Usar `fluiggers` |
+| `E_IMPORTADOR_STUDIO_FALHOU` | só no `oficial`: o Studio caiu sem julgar o ECM30 (timeout, JVM, saída sem resultado). Usar `fluiggers`; conferir Java x64 (`FLUIG_MCP_JAVA_IMPORTADOR`) se o usuário quiser o Studio |
+| `W_IMPORTADOR_DIVERGE` | `comparar`: TS e Studio divergem; gravou o do Studio (ou o do TS, se o Studio recusou). Avisar o usuário e mostrar a diferença (`workflow/.resources/.comparacao/<processId>.<carimbo>/`). Não repetir com outro modo por conta própria |
+| `W_IMPORTADOR_SEM_GABARITO` | `comparar` sem o Studio no cache ou sem Java x64 (Linux, por exemplo): gravou o do TS. Seguir |
+| `W_IMPORTADOR_STUDIO_FALHOU` | `comparar`: o Studio caiu sem julgar o ECM30; gravou o do TS, não conta como divergência. Seguir |
+| `W_IMPORTADOR_SEM_EVENTO_FINAL` | o `.process` foi gravado, sem ECM30 nem SVG: incluir o evento final (`fluig-mcp bpmn`) e regenerar antes de publicar |
+| `W_IMPORTADOR_BANCO_DE_DADOS` | associação com banco de dados gravada como ligação de fluxo, não como associação: repassar ao usuário e conferir no editor |
+| `W_SVG_FALHOU` | o renderizador falhou: `.process`, scripts e ECM30 gravados, sem SVG. `regenerar` e `fluig_flow_deploy` recusam com `E_SVG_INVALIDO`; relatar |
+| `W_SVG_ANTERIOR_REMOVIDO` | sem SVG novo, o SVG anterior do projeto (de outro `.process`) foi para `workflow/.resources/.backups/`. Informativo |
+| `W_RECURSOS_ANTERIORES_REMOVIDOS` | `.process` trocado e sem ECM30/SVG (sem evento final): os anteriores foram para `.backups`. Informativo |
+| `W_RECURSOS_ANTERIORES_MANTIDOS` | `.process` igual ao do projeto e não regenerado: ECM30 e SVG ficaram os de uma geração anterior. Regenerar depois de incluir o evento final |
 | `W_IMPORTADOR_ITENS_DESCONHECIDOS` | campos que o Studio da versão não conhece; ícone e categoria voltam do servidor na publicação 2.0 |
 | `W_IMPORTADOR_SUBSTITUTO`, `W_IMPORTADOR_SUBPROCESSOS` | repassar ao usuário |

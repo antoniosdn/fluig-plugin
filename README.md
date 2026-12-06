@@ -54,7 +54,7 @@ Nem tudo é necessário para tudo. Instale conforme o que for usar.
 A skill **`fluig-preparar`** confere a máquina e o projeto e diz, item a item, o que está ok e o
 que falta, com o comando de instalação. Peça no projeto do cliente ("prepara o ambiente do
 plugin fluig", ou `/fluig:fluig-preparar`). Ela só lê; clonar e instalar o mcp-fluig, registrar o
-servidor MCP, definir `FLUIG_MCP_DIR` e (para importar processo) instalar o importador do Studio ela faz só com sua
+servidor MCP, definir `FLUIG_MCP_DIR` e (opcional) instalar o gabarito do Studio ela faz só com sua
 autorização, item a item. Senha nunca passa pela conversa. O script de conferência também roda
 sozinho, a partir do plugin instalado:
 
@@ -70,7 +70,7 @@ python3 "$(ls -d ~/.claude/plugins/cache/*/fluig/*/skills/fluig-preparar/scripts
 | Google Chrome ou Chromium | formulário em navegador headless (camada 2) | `fluig-teste` |
 | Node.js (20+ para o mcp-fluig) | `proxy_tela.mjs` (camada 3) e o mcp-fluig | `fluig-teste`, `fluig-fluxo` |
 | [mcp-fluig](https://github.com/antoniosdn/fluig-mcp), **do fork antoniosdn** (o gerador de fluxo não existe no original), registrado como servidor MCP, e `FLUIG_MCP_DIR` apontando para a pasta dele | gerar/validar/publicar fluxo de processo; editar o `.process` (`fluig-mcp bpmn`) e gerar o ECM30 sem Java; versão de processo com imagem | `fluig-fluxo`, `fluig-workflow`, `fluig-planejador`, `fluig-executor`, `fluig-revisor` |
-| Java 8+ e o importador do Fluig Studio no cache do mcp-fluig (`fluig-mcp instalar-conversor`), **opcional** | só importar processo do servidor com os números das atividades (`fluig_flow_import`) | `fluig-fluxo` |
+| Java 8+ e o importador do Fluig Studio no cache do mcp-fluig (`fluig-mcp instalar-conversor`), **opcional** | só o gabarito do Studio na importação (`importador: "oficial"` ou o Studio no `comparar`); importar não exige | `fluig-fluxo` |
 | Extensão [Fluiggers](https://github.com/fluiggers/fluig-vscode-extension) no VS Code, **opcional** | ajustar o `.process` visualmente (a CLI `fluig-mcp bpmn` faz o mesmo sem VS Code) | `fluig-fluxo` |
 
 Detalhes de cada um estão em `fluig-preparar`, na própria skill (seção de pré-requisitos) e no
@@ -208,7 +208,7 @@ processo.
 
 O que fica fora sai como base pela spec e é ajustado no `.process`; a publicação segue pelo
 `.process`. Para nova versão de processo que já está no servidor, `fluig_flow_import` traz o `.process`
-com os números das atividades (único passo que usa Java e o Studio). Também dá para ler um processo existente como spec
+com os números das atividades, pelo importador TS, sem Java nem Studio. Também dá para ler um processo existente como spec
 (`fluig_flow_read`), com a lista do que a spec não guarda antes de regerar.
 
 ### Do que depende
@@ -217,8 +217,8 @@ com os números das atividades (único passo que usa Java e o Studio). Também d
 |---|---|
 | **mcp-fluig** ([antoniosdn/fluig-mcp](https://github.com/antoniosdn/fluig-mcp)) | Servidor MCP com as ferramentas `fluig_flow_validate`, `generate`, `regenerate`, `read` e `deploy`. É um fork do [alucardigo/fluig-mcp](https://github.com/alucardigo/fluig-mcp); **o gerador de fluxo só existe no fork**. Node.js 20+. |
 | **Recorte da Fluiggers 3.0.1** (dentro do mcp-fluig) | Monta e valida o `.process` com o mesmo código que a extensão usa ao editar, sem precisar do VS Code. |
-| **Gerador de ECM30 e CLI `fluig-bpmn` da Fluiggers 3.0.4** (dentro do mcp-fluig, build do fork [antoniosdn/fluig-vscode-extension](https://github.com/antoniosdn/fluig-vscode-extension) com as correções de [fluiggers/fluig-vscode-extension#103](https://github.com/fluiggers/fluig-vscode-extension/pull/103)) | Gera o ECM30 sem Java nem Studio e edita o `.process` por operações JSON (`fluig-mcp bpmn`), sem VS Code. |
-| **Importador e conversor do Fluig Studio** + Java 8+ x64 (opcional) | Só para `fluig_flow_import` (e `conversor: "oficial"`). Instalado uma vez por máquina no cache do mcp-fluig (`fluig-mcp instalar-conversor --de <plugins do Studio ou studio.zip>`; aceita 1.8.2.0 e 2.0.0.2). Os JARs são da TOTVS/Eclipse e não são distribuídos. |
+| **Gerador de ECM30 e CLI `fluig-bpmn` da Fluiggers 3.0.4** (dentro do mcp-fluig, build do fork [antoniosdn/fluig-vscode-extension](https://github.com/antoniosdn/fluig-vscode-extension) com as correções de [fluiggers/fluig-vscode-extension#103](https://github.com/fluiggers/fluig-vscode-extension/pull/103)) | Gera o ECM30 sem Java nem Studio e edita o `.process` por operações JSON (`fluig-mcp bpmn`), sem VS Code. O importador TS (`fluig_flow_import`, tag `importador-v1` do fork) traz o `.process` do servidor com os números das atividades, em qualquer sistema. |
+| **Importador e conversor do Fluig Studio** + Java 8+ x64 (opcional) | Só como gabarito: `importador: "oficial"`, o Studio no `comparar` e `conversor: "oficial"`. Instalado uma vez por máquina no cache do mcp-fluig (`fluig-mcp instalar-conversor --de <plugins do Studio ou studio.zip>`; aceita 1.8.2.0 e 2.0.0.2). Os JARs são da TOTVS/Eclipse e não são distribuídos. |
 | **Servidor Fluig de teste** | Validação de papéis, campos e versão, e destino da publicação. Toda chamada leva `env: "teste"`. |
 | **Extensão Fluiggers no VS Code** (opcional) | Ajustar o diagrama visualmente. |
 
@@ -270,7 +270,7 @@ Studio, Chrome).
 | [alorenco/fluig-cli](https://github.com/alorenco/fluig-cli) | ver o repositório | **Ferramenta usada, não distribuída.** CLI não oficial, base da publicação, do `diff`, do `audit` e da camada de fluxo dos testes. A skill `fluig-cli` é texto próprio. |
 | [antoniosdn/fluig-mcp](https://github.com/antoniosdn/fluig-mcp) (mcp-fluig), fork de [alucardigo/fluig-mcp](https://github.com/alucardigo/fluig-mcp) | MIT | **Ferramenta usada, não distribuída.** Servidor MCP do Fluig criado por Rodrigo de Souza Faria; o gerador de fluxo (`fluig_flow_*`) foi acrescentado no fork. |
 | [fluiggers/fluig-vscode-extension](https://github.com/fluiggers/fluig-vscode-extension) | MIT | **Usada indiretamente.** O `.process`, o ECM30 e a CLI `fluig-bpmn` vêm de recortes da extensão que ficam no mcp-fluig (o gerador e a CLI, do fork antoniosdn/fluig-vscode-extension); o VS Code é opcional. |
-| Fluig Studio (TOTVS) e Eclipse | proprietária / EPL | **Usado na máquina do usuário, só para importar processo.** O importador e o conversor são instalados pelo mcp-fluig a partir do Studio; os JARs não vêm com este plugin. |
+| Fluig Studio (TOTVS) e Eclipse | proprietária / EPL | **Opcional, na máquina do usuário, só como gabarito da importação.** O importador e o conversor são instalados pelo mcp-fluig a partir do Studio; os JARs não vêm com este plugin. |
 | [matheusnevoa/fluig-tester](https://github.com/matheusnevoa/fluig-tester) | ver o repositório | **Inspiração.** Metodologia da skill `fluig-tester`; nenhum trecho copiado. |
 | [Wisleey/Skill-FLUIG-TOTVS-Cursor](https://github.com/Wisleey/Skill-FLUIG-TOTVS-Cursor) | ver o repositório | **Inspiração.** Protocolo da skill `fluig-workflow`; nenhum trecho copiado. |
 

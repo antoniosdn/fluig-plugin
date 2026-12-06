@@ -11,11 +11,11 @@ Uso:
 
 Itens conferidos:
   fluigcli ≥ 0.9.6 e servidor cadastrado (fluigcli server list --json, na pasta do projeto)
-  Node 20+, Python 3.8+, Chrome/Chromium/Brave; Java 8+ opcional, só para importar (FLUIG_MCP_JAVA → JAVA_HOME → PATH)
+  Node 20+, Python 3.8+, Chrome/Chromium/Brave; Java 8+ opcional, só para o gabarito do Studio (FLUIG_MCP_JAVA → JAVA_HOME → PATH)
   mcp-fluig: pasta, origin do fork antoniosdn/fluig-mcp, node_modules, fluig_flow_* em --list, fluig-mcp bpmn
   FLUIG_MCP_DIR (ambiente ou env de .claude/settings*.json do projeto)
   servidor MCP registrado (.mcp.json do projeto e ~/.claude.json), sem mostrar valores de env
-  conversor/importador do Studio no cache (opcional, só para importar), com a conferência do mcp-fluig
+  conversor/importador do Studio no cache (opcional, só para o gabarito do Studio), com a conferência do mcp-fluig
   .gitignore do projeto cobrindo .env e .fluigcli/*.env
 
 Nenhum valor de variável de ambiente de servidor MCP é impresso (pode ser senha).
@@ -167,14 +167,15 @@ def conferir_java():
     m = re.search(r'version\s+"([^"]+)"', (out or '') + (err or ''))
     if rc != 0 or not m:
         item('java', 'AVISO', 'Java não encontrado',
-             'só necessário para importar processo do servidor (fluig_flow_import) e conversor "oficial"',
+             'opcional: só para o gabarito do Studio (importador "oficial"/"comparar", conversor "oficial"); '
+             'importar, gerar, editar e publicar não usam',
              'instalar um JDK 8+ (ex.: Temurin 21, adoptium.net ou brew install --cask temurin) '
              'ou apontar FLUIG_MCP_JAVA para o java')
         return
     partes = re.split(r'[._-]', m.group(1))
     major = int(partes[1]) if partes[0] == '1' and len(partes) > 1 else int(partes[0])
     if major < 8:
-        item('java', 'AVISO', 'Java %s (precisa 8+)' % m.group(1), 'só para importar processo do servidor',
+        item('java', 'AVISO', 'Java %s (precisa 8+)' % m.group(1), 'opcional: só para o gabarito do Studio',
              'instalar um JDK 8+')
     else:
         item('java', 'OK', 'Java %s (%s)' % (m.group(1), exe))
@@ -347,7 +348,7 @@ def conferir_conversor(mcp_dir):
                 % (mcp_dir or '<FLUIG_MCP_DIR>'))
     if not instalados:
         item('conversor', 'AVISO', 'conversor/importador do Studio não instalado em %s' % cache,
-             'só necessário para importar processo do servidor (fluig_flow_import); gerar, editar e publicar não usam',
+             'opcional: só para o gabarito do Studio (importador "oficial"/"comparar"); importar, gerar, editar e publicar não usam',
              instalar + '   ou, com autorização (~43 MB de update.fluig.com e download.eclipse.org): '
              'node "%s/server.js" instalar-conversor --baixar 1.8.2.0' % (mcp_dir or '<FLUIG_MCP_DIR>'), True)
         return
@@ -367,14 +368,14 @@ def conferir_conversor(mcp_dir):
             erros = {}
     for v in instalados:
         if erros.get(v):
-            item('conversor-' + v, 'FALTA', 'conversor %s com cache inválido' % v, erros[v],
+            item('conversor-' + v, 'AVISO', 'conversor %s com cache inválido (opcional)' % v, erros[v],
                  instalar + ' --versao %s --forcar' % v, True)
         else:
             conferido = ' (integridade conferida)' if v in erros else ''
             item('conversor-' + v, 'OK', 'conversor do Studio %s em %s%s' % (v, cache, conferido))
     if '2.0.0.2' not in instalados:
         item('conversor-2.0.0.2', 'AVISO', 'conversor 2.0.0.2 não instalado',
-             'só para importar com versaoAlvo 2.0; só existe por --de (plugins do Studio 2.0.0.2 ou studio.zip)',
+             'opcional: só para o gabarito do Studio com versaoAlvo 2.0; só existe por --de (plugins do Studio 2.0.0.2 ou studio.zip)',
              instalar + ' --versao 2.0.0.2', True)
 
 
