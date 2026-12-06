@@ -11,11 +11,10 @@ Uso:
 
 Itens conferidos:
   fluigcli ≥ 0.9.6 e servidor cadastrado (fluigcli server list --json, na pasta do projeto)
-  Node 20+, Python 3.8+, Chrome/Chromium/Brave; Java 8+ opcional, só para o gabarito do Studio (FLUIG_MCP_JAVA → JAVA_HOME → PATH)
+  Node 20+, Python 3.8+, Chrome/Chromium/Brave (o mcp-fluig não usa Java nem o Fluig Studio)
   mcp-fluig: pasta, origin do fork antoniosdn/fluig-mcp, node_modules, fluig_flow_* em --list, fluig-mcp bpmn
   FLUIG_MCP_DIR (ambiente ou env de .claude/settings*.json do projeto)
   servidor MCP registrado (.mcp.json do projeto e ~/.claude.json), sem mostrar valores de env
-  conversor/importador do Studio no cache (opcional, só para o gabarito do Studio), com a conferência do mcp-fluig
   .gitignore do projeto cobrindo .env e .fluigcli/*.env
 
 Nenhum valor de variável de ambiente de servidor MCP é impresso (pode ser senha).
@@ -32,7 +31,6 @@ import sys
 FORK = 'antoniosdn/fluig-mcp'
 ORIGINAL = 'alucardigo/fluig-mcp'
 FLUIGCLI_MIN = (0, 9, 6)
-STUDIOS = ['1.8.2.0', '2.0.0.2']
 FERRAMENTAS_FLUXO = ['fluig_flow_validate', 'fluig_flow_generate', 'fluig_flow_regenerate',
                      'fluig_flow_read', 'fluig_flow_deploy']
 NAVEGADORES = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -151,36 +149,6 @@ def conferir_navegador():
              'camada 2 do fluig-teste (formulário headless)', 'instalar o Google Chrome ou o Chromium')
 
 
-def resolver_java():
-    for fonte in (os.environ.get('FLUIG_MCP_JAVA'), os.environ.get('JAVA_HOME')):
-        if fonte and fonte.strip():
-            base = fonte.strip().strip('"\'')
-            for c in (base, os.path.join(base, 'bin', 'java'), os.path.join(base, 'Contents', 'Home', 'bin', 'java')):
-                if os.path.isfile(c) and os.path.basename(c).startswith('java'):
-                    return c
-    return 'java'
-
-
-def conferir_java():
-    exe = resolver_java()
-    rc, out, err = rodar([exe, '-version'])
-    m = re.search(r'version\s+"([^"]+)"', (out or '') + (err or ''))
-    if rc != 0 or not m:
-        item('java', 'AVISO', 'Java não encontrado',
-             'opcional: só para o gabarito do Studio (importador "oficial"/"comparar", conversor "oficial"); '
-             'importar, gerar, editar e publicar não usam',
-             'instalar um JDK 8+ (ex.: Temurin 21, adoptium.net ou brew install --cask temurin) '
-             'ou apontar FLUIG_MCP_JAVA para o java')
-        return
-    partes = re.split(r'[._-]', m.group(1))
-    major = int(partes[1]) if partes[0] == '1' and len(partes) > 1 else int(partes[0])
-    if major < 8:
-        item('java', 'AVISO', 'Java %s (precisa 8+)' % m.group(1), 'opcional: só para o gabarito do Studio',
-             'instalar um JDK 8+')
-    else:
-        item('java', 'OK', 'Java %s (%s)' % (m.group(1), exe))
-
-
 # ---------------------------------------------------------------- mcp-fluig
 
 def env_settings(projeto):
@@ -266,7 +234,7 @@ def conferir_mcp(arg, projeto):
         item('mcp-fluig-fluxo', 'FALTA', 'faltam ferramentas do gerador: %s' % ', '.join(faltam),
              'versão sem o gerador de fluxo ou desatualizada',
              'cd "%s" && git pull && npm install   (precisa ser o fork %s)' % (mcp_dir, FORK), True)
-    # gerador de ECM30 e CLI fluig-bpmn embutidos (vendor/fluiggers-fork): editar e regenerar sem Java nem VS Code
+    # gerador de ECM30 e CLI fluig-bpmn embutidos (vendor/fluiggers-fork): editar, importar e regenerar sem Java nem VS Code
     rc, out, err = rodar(['node', os.path.join(mcp_dir, 'server.js'), 'bpmn', 'help'], cwd=mcp_dir, env=env)
     if rc == 0 and 'fluig-bpmn' in (out or ''):
         item('mcp-fluig-bpmn', 'OK', 'CLI fluig-bpmn e gerador de ECM30 sem Java presentes (fluig-mcp bpmn)')
@@ -332,51 +300,6 @@ def conferir_registro(projeto, mcp_dir):
         if ro:
             item('mcp-readonly', 'AVISO', 'servidor MCP "%s" com FLUIG_READONLY=1' % nome,
                  'fluig_flow_deploy some; validar e gerar funcionam')
-
-
-# ---------------------------------------------------------------- conversor
-
-def dir_cache():
-    v = (os.environ.get('FLUIG_MCP_CACHE') or '').strip()
-    return os.path.abspath(os.path.expanduser(v)) if v else os.path.expanduser('~/.fluig-mcp')
-
-
-def conferir_conversor(mcp_dir):
-    cache = dir_cache()
-    instalados = [v for v in STUDIOS if os.path.isfile(os.path.join(cache, 'studio', v, 'manifesto.json'))]
-    instalar = ('node "%s/server.js" instalar-conversor --de <pasta plugins do Studio | raiz do Eclipse | studio.zip>'
-                % (mcp_dir or '<FLUIG_MCP_DIR>'))
-    if not instalados:
-        item('conversor', 'AVISO', 'conversor/importador do Studio não instalado em %s' % cache,
-             'opcional: só para o gabarito do Studio (importador "oficial"/"comparar"); importar, gerar, editar e publicar não usam',
-             instalar + '   ou, com autorização (~43 MB de update.fluig.com e download.eclipse.org): '
-             'node "%s/server.js" instalar-conversor --baixar 1.8.2.0' % (mcp_dir or '<FLUIG_MCP_DIR>'), True)
-        return
-    # integridade pela mesma função que o mcp-fluig usa a cada geração
-    erros = {}
-    if mcp_dir and os.path.isfile(os.path.join(mcp_dir, 'src', 'flow', 'conversor.js')) \
-            and os.path.isdir(os.path.join(mcp_dir, 'node_modules')):
-        url = 'file://' + os.path.join(mcp_dir, 'src', 'flow', 'conversor.js').replace(os.sep, '/')
-        codigo = ("import { conferirConversor } from %s; import { join } from 'node:path';"
-                  "const r = {}; for (const v of %s) { try { await conferirConversor(join(%s, 'studio', v), v); r[v] = null; }"
-                  " catch (e) { r[v] = String(e && e.message || e); } } console.log(JSON.stringify(r));"
-                  % (json.dumps(url), json.dumps(instalados), json.dumps(cache)))
-        rc, out, err = rodar(['node', '--input-type=module', '-e', codigo], timeout=120)
-        try:
-            erros = json.loads((out or '').strip().splitlines()[-1])
-        except (ValueError, IndexError):
-            erros = {}
-    for v in instalados:
-        if erros.get(v):
-            item('conversor-' + v, 'AVISO', 'conversor %s com cache inválido (opcional)' % v, erros[v],
-                 instalar + ' --versao %s --forcar' % v, True)
-        else:
-            conferido = ' (integridade conferida)' if v in erros else ''
-            item('conversor-' + v, 'OK', 'conversor do Studio %s em %s%s' % (v, cache, conferido))
-    if '2.0.0.2' not in instalados:
-        item('conversor-2.0.0.2', 'AVISO', 'conversor 2.0.0.2 não instalado',
-             'opcional: só para o gabarito do Studio com versaoAlvo 2.0; só existe por --de (plugins do Studio 2.0.0.2 ou studio.zip)',
-             instalar + ' --versao 2.0.0.2', True)
 
 
 # ---------------------------------------------------------------- projeto
@@ -448,10 +371,8 @@ def main(argv):
     conferir_node()
     conferir_python()
     conferir_navegador()
-    conferir_java()
     mcp_dir = conferir_mcp(mcp_arg, projeto)
     conferir_registro(projeto, mcp_dir)
-    conferir_conversor(mcp_dir)
     conferir_gitignore(projeto)
 
     if como_json:
