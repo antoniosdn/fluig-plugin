@@ -96,6 +96,7 @@ esta é uma cópia para consulta.
 | Fluxo de processo novo a partir de uma descrição; reconstruir o `.process` de um processo que só existe no servidor | `fluig-fluxo` |
 | Widget ou layout WCM novo | `fluig-scaffolding-widget`, `fluig-scaffolding-layout` |
 | Trocar CSS próprio por Style Guide; dark mode | `fluig-style-guide-helpers`, `fluig-dark-mode` |
+| Internacionalizar widget ou layout (`[=i18n.getTranslation()]` em `.js`, `${...}` em `.ftl`) | `fluig-internationalization` |
 | Revisar frontend sem alterar (geral, segurança, performance, acessibilidade) | `fluig-code-review`, `fluig-review-security`, `fluig-review-performance`, `fluig-review-accessibility` |
 | Corrigir frontend (XSS, performance, acessibilidade) | `fluig-validate-security`, `fluig-optimize-performance`, `fluig-improve-accessibility` |
 | Migrar jQuery para ES6+ (só código de browser) | `fluig-migrate-jquery-es6` |
@@ -236,10 +237,10 @@ de papéis e campos.
 
 | Pasta | Conteúdo |
 |---|---|
-| `skills/` | 21 skills (tabela acima) e seus scripts: `fluig-teste/scripts/` (`executar_fluxo.py`, `testar_formulario.py`, `proxy_tela.mjs`), `fluig-workflow/scripts/verificar_process.py` e `fluig-preparar/scripts/conferir_ambiente.py` |
+| `skills/` | 22 skills (tabela acima) e seus scripts: `fluig-teste/scripts/` (`executar_fluxo.py`, `testar_formulario.py`, `proxy_tela.mjs`), `fluig-workflow/scripts/verificar_process.py` e `fluig-preparar/scripts/conferir_ambiente.py` |
 | `agents/` | `fluig-planejador` (Opus), `fluig-escritor` (Haiku), `fluig-executor` (Sonnet), `fluig-revisor` (Opus), `fluig-test-runner` (Sonnet), `fluig-test-auditor` (Opus) |
-| `context/` | Arquitetura, convenções, tecnologias e Style Guide do Fluig, lidos pelas skills de frontend (widget, layout, formulário HTML); não servem a datasets nem a scripts de workflow |
-| `examples/` | Widget e layout WCM mínimos |
+| `context/` | Referência oficial TOTVS: arquitetura, convenções, tecnologias, Style Guide, formulário (`conventions-form.md`), processo BPM (`processo-bpm.md`), datasets nativos com chave primária (`datasets-nativos.md`), componentes de negócio, layouts nativos e slots. Os `partner-store-*.md`, `backend-java-maven.md` e `persona-routing.md` só valem para solução de parceiro na Store; neste plugin a persona padrão é Consultor |
+| `examples/` | Widget (datatable, modal, Mustache, preferências, i18n com `.properties`) e layout WCM |
 | `rules/` | `fluig-rhino-es5.md`: referência das regras ECMA 5 / Rhino (datasets, scripts de workflow, `displayFields.js`) |
 
 **Não entra no plugin:** Query Store ou endpoints de um cliente, documentação Word timbrada,
@@ -263,7 +264,7 @@ Studio, Chrome).
 
 | Projeto | Licença | Relação com este plugin |
 |---|---|---|
-| [totvs/fluig-agent-skills](https://github.com/totvs/fluig-agent-skills) | MIT | **Material incluído.** `context/`, `examples/widget`, `examples/layout` e as skills `fluig-scaffolding-*`, `fluig-style-guide-helpers`, `fluig-code-review`, `fluig-review-*`, `fluig-dark-mode`, `fluig-validate-security`, `fluig-optimize-performance`, `fluig-improve-accessibility` e `fluig-migrate-jquery-es6`. Testado pela TOTVS no Fluig 2.0 (Voyager); no 1.8.x, revisar o resultado. |
+| [totvs/fluig-agent-skills](https://github.com/totvs/fluig-agent-skills) | MIT | **Material incluído.** `context/`, `examples/widget`, `examples/layout` e as skills `fluig-scaffolding-*`, `fluig-internationalization`, `fluig-style-guide-helpers`, `fluig-code-review`, `fluig-review-*`, `fluig-dark-mode`, `fluig-validate-security`, `fluig-optimize-performance`, `fluig-improve-accessibility` e `fluig-migrate-jquery-es6`. Testado pela TOTVS no Fluig 2.0 (Voyager); no 1.8.x, revisar o resultado. Sincronizado com o commit `b31ba8a` (27/11/2026); as skills `fluig-code-review-partner-*`, `fluig-best-practices` e `fluig-scaffolding-form`/`-dataset` ficaram de fora. |
 | [alorenco/fluig-cli](https://github.com/alorenco/fluig-cli) | ver o repositório | **Ferramenta usada, não distribuída.** CLI não oficial, base da publicação, do `diff`, do `audit` e da camada de fluxo dos testes. A skill `fluig-cli` é texto próprio. |
 | [antoniosdn/fluig-mcp](https://github.com/antoniosdn/fluig-mcp) (mcp-fluig), fork de [alucardigo/fluig-mcp](https://github.com/alucardigo/fluig-mcp) | MIT | **Ferramenta usada, não distribuída.** Servidor MCP do Fluig criado por Rodrigo de Souza Faria; o gerador de fluxo (`fluig_flow_*`) foi acrescentado no fork. |
 | [fluiggers/fluig-vscode-extension](https://github.com/fluiggers/fluig-vscode-extension) | MIT | **Usada indiretamente.** O `.process`, o ECM30 e a CLI `fluig-bpmn` vêm de recortes da extensão que ficam no mcp-fluig (o gerador e a CLI, do fork antoniosdn/fluig-vscode-extension); o VS Code é opcional. |

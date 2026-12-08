@@ -9,6 +9,8 @@ Arquivos derivados:
 - context/*
 - examples/widget/*
 - examples/layout/*
+- examples/wizard/*
+- examples/activation/*
 - skills/fluig-scaffolding-widget
 - skills/fluig-scaffolding-layout
 - skills/fluig-style-guide-helpers
@@ -21,6 +23,12 @@ Arquivos derivados:
 - skills/fluig-optimize-performance
 - skills/fluig-improve-accessibility
 - skills/fluig-migrate-jquery-es6 (com nota própria sobre o Rhino)
+- skills/fluig-internationalization
+
+Sincronizado com o commit b31ba8a (27/11/2026). Alterações locais: ressalva de
+Rhino/ECMA 5 nas descrições, referências a form-fluig/dataset-fluig no lugar do
+scaffold oficial de form/dataset e persona Consultor como padrão em
+context/persona-routing.md.
 
 A TOTVS não se responsabiliza por código gerado por ferramentas de IA.
 

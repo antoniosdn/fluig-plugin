@@ -61,7 +61,7 @@ usar AskUserQuestion.
 > Assinaturas exatas de `DatasetFactory.getDataset` / `createConstraint` e
 > `ConstraintType`: `context/architecture.md`, seção "API pública de Dataset —
 > assinaturas". Para ler linhas de pai-filho de um formulário (constraints
-> `documentid` + `tablename` + `metadata#active`): `context/conventions.md`,
+> `documentid` + `tablename` + `metadata#active`): `context/conventions-form.md`,
 > seção "Consumo via Dataset".
 
 ### 2. Escrever o cabeçalho JSDoc (obrigatório, sempre primeiro)
@@ -411,6 +411,14 @@ function converteDataParaFluig(dataStr, isInicio) {
 | `workflowColleagueRole` | Usuários por papel | `colleagueId`, `roleId` |
 
 Constraints de data em `workflowProcess`: formato `dd/MM/yyyy HH:mm:ss`.
+
+**Desempenho:** filtrar dataset interno pelos campos da chave primária e, quando a
+chave começa por `companyId`, também pela empresa — ex.: `colleaguePK.companyId` +
+`colleaguePK.colleagueId`. Em evento de processo, a empresa vem de
+`getValue("WKCompany")`; nunca fixar o número. Trazer tudo e filtrar em memória é
+o anti-padrão. Catálogo com a chave de cada dataset nativo (`colleague`, `group`,
+`colleagueGroup`, `document`, `workflowRole`, `workflowColleagueRole`,
+`processDefinition`…): `context/datasets-nativos.md`.
 **Não usar** `startDateProcessFromHistory` nem `expired` (descontinuados).
 
 ### 7. Entregar ao usuário

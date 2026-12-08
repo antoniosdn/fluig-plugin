@@ -89,6 +89,11 @@ Includes no `<head>` do HTML (ver form de referência):
 
 ## Convenções obrigatórias
 
+> Referência oficial TOTVS de formulário (estrutura da view, ordem de scripts,
+> eventos, zoom e i18n com `.properties` em `\uXXXX`): `context/conventions-form.md`.
+> Onde ela divergir do padrão abaixo, vale o padrão deste plugin e depois o
+> `AGENTS.md` do cliente.
+
 1. **`currentTask`** — exposto pelo `events/displayFields.js` via `<script>` e lido no
    `custom.js` para decidir o que mostrar/esconder/bloquear por atividade. Padrão fixo:
    ```js
@@ -160,13 +165,21 @@ os handlers nos arquivos JS corretos. Detalhes e markup em `references/snippets.
 - Handlers em `custom.js`; validação por linha em `custom_valida.js`.
 - Ler as linhas fora do form (relatório, dataset, integração): dataset do
   formulário com `documentid` + `tablename` + `metadata#active` — ver
-  `context/conventions.md`, seção "Tabela Pai x Filho (Form)" / "Consumo via Dataset".
+  `context/conventions-form.md`, seção "Tabela Pai x Filho (Form)" / "Consumo via Dataset".
 
 ### zoom
 - `<input type="zoom" data-zoom="{...}">` com `displayKey`, `datasetId`, `fields`.
 - Em `zoom.js`: tratar o `inputId` em `setSelectedZoomItem` (preencher campos
   dependentes) e limpar em `removedZoomItem`. Para zoom dentro de pai-filho, extrair o
   índice com `inputId.split("___")[1]`.
+- Zoom encadeado (B filtrado pela seleção em A): no `setSelectedZoomItem` de A,
+  `reloadZoomFilterValues("B", "campoDataset," + selectedItem["campo"])`; no
+  `removedZoomItem` de A, `reloadZoomFilterValues("B", "")`. Filtrar por código,
+  não por texto com barra ou espaço.
+- Dataset **customizado** no zoom recebe o filtro como constraint e precisa
+  tratá-lo no código (skill `dataset-fluig`); só dataset interno filtra sozinho.
+- Bloquear/liberar um zoom pelo valor de outro campo: `window["B"].disable(true|false)`.
+- Detalhes e métodos sobrescrevíveis: `context/conventions-form.md`, seção "Campo Pesquisa (zoom)".
 
 ### anexo
 - Copiar `references/anexos.js` se ainda não existir; inserir o markup `.componentAnexo`
