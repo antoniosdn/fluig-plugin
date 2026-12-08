@@ -202,6 +202,13 @@ function servicetask12(attempt, message) {
 Se o diagrama tem trilha de erro, **não engolir** a exceção. `attempt` indica a
 tentativa atual quando o diagrama configura retentativas.
 
+Como a plataforma pode reprocessar a service task, a integração precisa aguentar
+execução repetida: antes de gravar no sistema externo (POST), consultar (GET) se o
+registro já existe e só gravar se não existir. Credencial de integração nunca vai
+em campo hidden do formulário; vem de serviço cadastrado, parâmetro ou dataset de
+configuração no servidor. Padrões, log estruturado e modelagem da trilha de erro:
+`context/processo-bpm.md`.
+
 ### Gateway
 
 A decisão fica no `<expression>` do `.process`: pode ser
