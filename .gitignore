@@ -6,3 +6,5 @@ sessions.json
 node_modules/
 .idea/
 .vscode/
+__pycache__/
+*.pyc

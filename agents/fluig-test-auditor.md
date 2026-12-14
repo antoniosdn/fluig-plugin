@@ -20,6 +20,11 @@ com `set -a && . <env da suíte> && set +a` sem imprimir. Nunca `export`, `publi
 
 ## Para cada falha
 
+Cenário `pendente` não é falha (não rodou por decisão da suíte). Cenário `bloqueado` sem rodar traz
+o `motivo`: dependência que não passou (a falha real está no cenário de origem — classifique aquela),
+dependência fora da seleção, variável `{{...}}` sem valor ou literal escrito à mão (defeito do
+`teste`), `preparo` com código ≠ 0 (ver `preparo` no resultado: `teste` ou `ambiente`).
+
 1. Reproduza a leitura: estado real da solicitação (`request show`), campos gravados, histórico
    (`PROCESS_OBSERVATION`), ou o `bruto` da camada 2.
 2. Leia o código responsável (script de workflow, `custom.js`, `custom_valida.js`,

@@ -1,0 +1,116 @@
+{
+  "processo": "CadastroExemplo",
+  "descricao": "Exemplo do plugin (roda contra o fluigcli falso de testes/): cenários que dependem uns dos outros, CNPJ novo a cada rodada, preparo no banco, falha esperada, conferência por trecho, pendente e cancelamento ao fim. Os cenários estão fora de ordem de propósito: dependeDe/depois decidem.",
+  "servidor": { "nome": "falso" },
+  "datasetFormulario": "CadastroExemplo",
+  "variaveis": {
+    "cnpjNovo": { "gerar": "cnpj" },
+    "cnpjAberta": { "gerar": "cnpj" },
+    "cnpjFilial": { "gerar": "cnpj", "raiz": "cnpjNovo", "filial": "0002" },
+    "cpfNovo": { "gerar": "cpf" }
+  },
+  "bancos": {
+    "fornecedores": { "comando": "python3 \"$FLUIG_FALSO_DIR\"/fluigcli_falso.py --sql", "naoProdutivo": true }
+  },
+  "camposBase": { "empresa": "TESTE" },
+  "cenarios": [
+    {
+      "id": "atualizacao",
+      "descricao": "atualiza o fornecedor incluído; o preparo apaga o município no banco e o 1º envio da 13 é recusado",
+      "dependeDe": "inclusao",
+      "preparo": ["UPDATE fornecedor SET municipio = '' WHERE doc = '{{cnpjNovo}}'"],
+      "campos": { "doc": "{{cnpjNovo}}", "docFormatado": "{{cnpjNovo|formatado}}", "tipoOperacao": "A",
+                  "codFornec": "{{inclusao.codFornec}}", "lojaFornec": "{{inclusao.lojaFornec}}" },
+      "inicio": { "esperado": { "etapa": 5 } },
+      "passos": [
+        { "etapa": 5, "esperado": { "etapa": 13 } },
+        { "etapa": 13, "esperado": { "etapa": 13, "erroContem": ["cadastro do fornecedor incompleto", "Municipio"] } },
+        { "etapa": 13, "campos": { "municipio": "SAO PAULO" }, "esperado": { "status": "FINALIZED" } }
+      ],
+      "verificar": { "caminho": [4, 5, 13, 22], "campos": { "codFornec": "{{inclusao.codFornec}}", "municipio": "SAO PAULO" } }
+    },
+    {
+      "id": "inclusao",
+      "descricao": "inclui um fornecedor com CNPJ novo e captura o código gerado",
+      "campos": { "doc": "{{cnpjNovo}}", "tipoOperacao": "I", "municipio": "CAMPINAS" },
+      "inicio": { "esperado": { "etapa": 5 } },
+      "passos": [
+        { "etapa": 5, "esperado": { "etapa": 13 } },
+        { "etapa": 13, "esperado": { "status": "FINALIZED" } }
+      ],
+      "verificar": { "caminho": [4, 5, 13, 22], "camposContem": { "codFornec": "F0" },
+                     "historico": [{ "contem": "inclusao", "vezes": 3 }] },
+      "capturar": ["codFornec", "lojaFornec"]
+    },
+    {
+      "id": "reinclusao",
+      "descricao": "tenta incluir de novo o mesmo CNPJ: vai a 15 (por isso cada rodada gera um CNPJ novo)",
+      "dependeDe": "inclusao",
+      "campos": { "doc": "{{cnpjNovo}}", "tipoOperacao": "I" },
+      "inicio": { "esperado": { "etapa": 15, "status": "FINALIZED" } },
+      "verificar": { "naoPassaPor": [5], "camposContem": { "motivoEncerramento": "a operacao mudou" } }
+    },
+    {
+      "id": "filial",
+      "descricao": "nova loja: mesma raiz do cnpjNovo, filial 0002",
+      "campos": { "doc": "{{cnpjFilial}}", "tipoOperacao": "I" },
+      "inicio": { "esperado": { "etapa": 5 } },
+      "passos": [ { "etapa": 5, "esperado": { "etapa": 13 } }, { "etapa": 13, "esperado": { "status": "FINALIZED" } } ]
+    },
+    {
+      "id": "aberta",
+      "descricao": "fica parada na 5 (por desenho) até a duplicada rodar; cancelada ao fim",
+      "depois": "duplicada",
+      "cancelarAoFim": true,
+      "campos": { "doc": "{{cnpjAberta}}", "tipoOperacao": "I" },
+      "inicio": { "esperado": { "etapa": 5 } }
+    },
+    {
+      "id": "duplicada",
+      "descricao": "segunda solicitação para o documento da aberta: encerra citando o número dela",
+      "dependeDe": "aberta",
+      "campos": { "doc": "{{cnpjAberta}}", "tipoOperacao": "I" },
+      "inicio": { "esperado": { "etapa": 15 } },
+      "verificar": { "camposContem": { "motivoEncerramento": ["em andamento", "nº {{aberta.solicitacao}}"] } }
+    },
+    {
+      "id": "pessoa-fisica",
+      "descricao": "inclusão PF com CPF novo",
+      "campos": { "doc": "{{cpfNovo}}", "tipoOperacao": "I" },
+      "inicio": { "esperado": { "etapa": 5 } },
+      "passos": [ { "etapa": 5, "esperado": { "etapa": 13 } }, { "etapa": 13, "esperado": { "status": "FINALIZED" } } ]
+    },
+    {
+      "id": "receita",
+      "descricao": "[futuro] consulta à Receita",
+      "pendente": "aguarda a integração com a Receita",
+      "campos": { "doc": "{{cnpjNovo}}" },
+      "inicio": { "esperado": { "etapa": 5 } }
+    }
+  ],
+  "formulario": {
+    "pasta": "forms/Exemplo",
+    "html": "Exemplo.html",
+    "datasets": {
+      "ds_fornecedor": {
+        "respostas": [ { "quando": { "doc": "11222333000181" }, "linhas": [ { "STATUS": "ENCONTRADO", "CODIGO": "TST002" } ] } ],
+        "padrao": [ { "STATUS": "NAO_ENCONTRADO" } ]
+      }
+    },
+    "casos": [
+      { "id": "doc-invalido", "atividade": 4, "modo": "ADD", "valores": { "#doc": "11.222.333/0001-82" },
+        "blur": ["#doc"], "esperado": { "textoVisivel": ["Documento inválido"], "textoAusente": ["já cadastrado"] } },
+      { "id": "doc-existente", "atividade": 4, "modo": "ADD", "valores": { "#doc": "11.222.333/0001-81" },
+        "blur": ["#doc"], "esperado": { "textoVisivel": ["Fornecedor já cadastrado: TST002"], "valores": { "#tipoOperacao": "A" } } },
+      { "id": "doc-novo", "atividade": 4, "modo": "ADD", "valores": { "#doc": "{{cnpjNovo|formatado}}" },
+        "disparar": [ { "seletor": "#doc", "evento": "blur" } ], "esperado": { "valores": { "#tipoOperacao": "I" } } },
+      { "id": "doc-vazio-toast", "atividade": 4, "modo": "ADD", "blur": ["#doc"],
+        "esperado": { "toast": "Informe o CNPJ ou CPF" } },
+      { "id": "depois-da-inclusao", "atividade": 4, "modo": "ADD", "dependeDe": "inclusao",
+        "valores": { "#doc": "{{cnpjNovo|formatado}}" }, "blur": ["#doc"],
+        "datasets": { "ds_fornecedor": [ { "STATUS": "ENCONTRADO", "CODIGO": "{{inclusao.codFornec}}" } ] },
+        "esperado": { "textoVisivel": ["Fornecedor já cadastrado: {{inclusao.codFornec}}"] } },
+      { "id": "futuro", "atividade": 4, "pendente": "aguarda a integração com a Receita", "esperado": { "visiveis": ["#receita"] } }
+    ]
+  }
+}

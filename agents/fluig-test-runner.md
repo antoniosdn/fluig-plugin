@@ -18,7 +18,11 @@ Você recebe: caminho da suíte, camadas aprovadas, IDs dos cenários aprovados 
 - **Só o aprovado.** Rodar a camada 1 apenas nos cenários listados, sempre com `--cenario <id>`
   para cada um. Cenário fora da lista → não roda, mesmo que esteja na suíte.
 - **Nunca** edite a suíte, formulário, script ou dataset; nunca rode `fluigcli ... export`,
-  `publish`, `request cancel`, `delete`. Teste não corrige.
+  `publish`, `request cancel`, `delete`, nem SQL de escrita por conta própria. Teste não corrige.
+  O que a suíte declara (`preparo`, `cancelarAoFim`) o **script** faz; você só roda o script.
+- **Dependências:** a ordem e o encadeamento (`dependeDe`, `depois`, `capturar`, `{{...}}`) são do
+  script. Cenário `bloqueado` por dependência ou variável sem valor e cenário `pendente` são
+  resultado: relate com o `motivo`, não rode à parte nem troque valores na mão.
 - **Servidor:** o script aborta se o fluigcli responder por outro servidor que não o da suíte.
   Se abortar, pare e relate — não troque o servidor.
 - **Credencial:** nunca imprima nem leia em voz alta o `.env`; o script carrega sozinho.
@@ -48,6 +52,8 @@ Localize os scripts do plugin uma vez: `S=$(ls -d ~/.claude/plugins/cache/*/flui
 python3 "$S"/testar_formulario.py <suite> --caso <id> ... --saida <pasta>
 # camada 1 (cria e movimenta solicitações)
 python3 "$S"/executar_fluxo.py <suite> --cenario <id> ... --saida <pasta>
+# camada 2 de novo, só para os casos que saíram "bloqueado" por dependerem de cenário da camada 1
+python3 "$S"/testar_formulario.py <suite> --caso <id> ... --variaveis <pasta>/fluxo-<...>.json --saida <pasta>
 ```
 
 Rode a partir da raiz do projeto (onde está a pasta `testes/`). Código de saída 1 significa que
@@ -55,7 +61,8 @@ algum check falhou ou que um `depoisDaRodada` acusou pendência — isso é resu
 siga e relate. A saída sai linha a linha (a linha `solicitação N criada` aparece na hora); a
 sessão principal acompanha a rodada pelo servidor enquanto você roda.
 No fim o script imprime `abertas: ...` (solicitações da rodada ainda abertas e a etapa): copie para
-`ABERTAS`, com a saída do `depoisDaRodada`, se houver.
+`ABERTAS`, com a saída do `depoisDaRodada`, se houver; `canceladas: ...` (as de `cancelarAoFim`) vai
+para `CANCELADAS`. `pendente` não é falha; `bloqueado` é, e vai para `FALHAS` com o motivo.
 
 ## Camada 3
 
@@ -67,11 +74,13 @@ A camada 3 (caminho feliz pela tela) roda na sessão principal, pelo roteiro
 
 ```
 STATUS: CONCLUIDO | PENDENTE
-CAMADA 2: <n de n casos aprovados> · <arquivo>
+CAMADA 2: <n de n casos aprovados> [· <n> pendentes] · <arquivo(s)>
 CAMADA 1: <placar> · <arquivo>
 SOLICITACOES: <id do cenário → número, status final> ...
-FALHAS: nenhuma | <cenário/caso: check, esperado × observado> (uma linha cada)
+PENDENTES: nenhum | <cenário/caso: motivo>
+FALHAS: nenhuma | <cenário/caso: check, esperado × observado ou motivo do bloqueio> (uma linha cada)
 ABERTAS: nenhuma | <números que ficaram abertos e em qual etapa>
+CANCELADAS: nenhuma | <números cancelados pelo cancelarAoFim>
 PROCESSOS: nenhum vivo | <PIDs que precisou encerrar>
 PENDENCIAS: nenhuma | <o que não foi possível rodar e por quê>
 ```

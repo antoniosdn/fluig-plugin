@@ -33,7 +33,12 @@ Fronteira: pedido só de evidência de teste manual pela interface, para aceite 
 - **Solicitações de teste ficam, mas não esquecidas.** Não cancelar nem apagar sem o usuário pedir.
   Toda solicitação da rodada que terminar aberta precisa de justificativa (cenário que para ali por
   desenho, continuação manual prevista na suíte) ou de encerramento pelo caminho que a suíte prevê
-  (`continuacoes`, `depoisDaRodada`); cancelamento só com o usuário.
+  (`continuacoes`, `depoisDaRodada`, `cancelarAoFim`); fora disso, cancelamento só com o usuário.
+  `cancelarAoFim` é decisão escrita na suíte aprovada: o script cancela só as solicitações daquela
+  rodada, no fim, e lista em `canceladas`.
+- **Preparo no banco só fora de produção.** `preparo` (SQL/comando antes de um cenário) roda só em
+  servidor não produtivo e em banco marcado `"naoProdutivo": true` na suíte; ao montar a suíte,
+  confira que o banco do preparo é o de teste (VPS/homologação) do mesmo ambiente do Fluig.
 - **Nada vivo no fim.** Nenhum laço ou processo da rodada continua rodando depois do relatório
   (ver "Acompanhar a rodada").
 
@@ -50,8 +55,14 @@ Fronteira: pedido só de evidência de teste manual pela interface, para aceite 
 - Formulário: `custom.js` por atividade, `beforeSendValidate`, ajuda (`ajuda_config.js`).
 - Para processo grande, delegar o levantamento a um agente `Explore` e receber só o resumo.
 - Escrever `testes/<processo>.json` seguindo `formato-suite.md`: um cenário por final e por
-  desvio; casos de tela por atividade e por regra de validação.
-- Validar com `python3 <dir desta skill>/scripts/executar_fluxo.py testes/<processo>.json --simular`.
+  desvio; casos de tela por atividade e por regra de validação. Cenário que usa o que outro gerou
+  (código incluído, solicitação aberta) declara `dependeDe` e lê `{{<cenário>.<campo>}}` do que o
+  outro `capturar`; documento que só pode ser incluído uma vez vem de `variaveis` (`"gerar": "cnpj"`),
+  nunca fixo; ajuste de base antes do cenário vai em `preparo`; recusa esperada em `erroContem`;
+  ainda não implementado em `pendente`. Ver "Cenários encadeados" no `formato-suite.md`.
+- Validar com `python3 <dir desta skill>/scripts/executar_fluxo.py testes/<processo>.json --simular`:
+  mostra a ordem, as variáveis da rodada, o preparo e o que ficaria `pendente`/`bloqueado` (literal
+  escrito à mão como `'<codFornec do C11>'` aparece aqui como bloqueado).
 - Mostrar ao usuário a matriz (cenário → caminho esperado → final) e seguir para a execução
   (regra "autorização": em servidor não produtivo não se pede aprovação).
 
@@ -65,7 +76,8 @@ conferir: `camada3-tela.md`. Defeito achado aqui vale como defeito do processo; 
 ferramenta (máscara, select nativo) não.
 
 **Depois: camadas 1 e 2 (subagente `fluig-test-runner`).** Passar: caminho da suíte, camadas (1, 2),
-cenários aprovados, pasta de saída (`testes/resultados/`). O runner devolve um relatório curto e
+cenários aprovados, pasta de saída (`testes/resultados/`). Inclua na lista os cenários de que os
+aprovados dependem (`dependeDe`), senão eles saem `bloqueado`. O runner devolve um relatório curto e
 os arquivos de resultado. A camada 1 cobre os desvios e os outros fins; a 2, as regras de tela.
 Preparo que precisa rodar em paralelo à camada 1 (aprovar pedido, retomar tarefa) vai no
 `antesDaRodada` da suíte com `"fundo": true` (o script encerra pelo PID); não suba laço à parte.
@@ -119,6 +131,8 @@ global) → oferecer rodar a suíte de novo como regressão.
 python3 <dir desta skill>/scripts/executar_fluxo.py testes/<p>.json --simular
 python3 <dir desta skill>/scripts/executar_fluxo.py testes/<p>.json --cenario <id> --saida testes/resultados
 python3 <dir desta skill>/scripts/testar_formulario.py testes/<p>.json --saida testes/resultados
+python3 <dir desta skill>/scripts/testar_formulario.py testes/<p>.json --variaveis testes/resultados/fluxo-<...>.json --caso <id>
+python3 <dir desta skill>/testes/testar_runner.py   # teste do próprio plugin (fluigcli falso, sem servidor)
 ```
 
 Armadilhas já conhecidas: tarefa de pool precisa de `fluigcli task assume` antes do

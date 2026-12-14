@@ -6,9 +6,19 @@ etapa, status, caminho, histórico e campos gravados.
 
 Uso:
   python3 executar_fluxo.py <suite.json> [--cenario ID ...] [--saida DIR] [--simular] [--sem-ganchos]
+                            [--sem-cancelar] [--semente N]
 
-  --simular      só mostra o que seria feito (não cria nem movimenta solicitação)
-  --sem-ganchos  não roda os blocos "antesDaRodada" / "depoisDaRodada" da suíte
+  --simular       só mostra o que seria feito (não cria nem movimenta solicitação, não roda preparo)
+  --sem-ganchos   não roda os blocos "antesDaRodada" / "depoisDaRodada" da suíte
+  --sem-cancelar  não cancela no fim as solicitações marcadas com "cancelarAoFim"
+  --semente N     repete os CNPJ/CPF gerados de uma rodada anterior (padrão: novos a cada rodada)
+
+Cenários que dependem uns dos outros (formato-suite.md): "dependeDe"/"depois" definem a ordem;
+"capturar" guarda campos do card ao fim do cenário, lidos depois como {{C11.codFornec}};
+"variaveis" da suíte gera CNPJ/CPF válidos novos a cada rodada ({{cnpjNovo}}, {{cnpjNovo|formatado}});
+"preparo" roda SQL/comando antes do cenário (só em ambiente não produtivo); "erroContem" no esperado
+de um passo exige que o movimento FALHE com aquele texto; "camposContem" confere trecho do campo;
+"pendente" pula o cenário; "cancelarAoFim" cancela a solicitação que ficar aberta.
 
 Ganchos da rodada (formato-suite.md): "antesDaRodada" roda antes do primeiro cenário (com "fundo":
 true fica em paralelo e é ENCERRADO pelo próprio script no fim, mesmo com erro ou Ctrl-C);
@@ -34,6 +44,10 @@ import shlex
 import signal
 import tempfile
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from suite_comum import (como_lista, contem, gerar_variaveis, literais_antigos, ordenar,  # noqa: E402
+                         pendente, substituir)
 
 # Saída linha a linha também com pipe/tee (sem isso a linha "solicitação N criada" só chega no fim)
 try:
@@ -257,31 +271,108 @@ def historico(fl, numero):
     return None, ultimo[:300]
 
 
+PROD = re.compile(r'\b(prod|producao|produção|production)\b', re.I)
+
+
+def rodar_preparo(suite, cen, env, simular):
+    """"preparo" do cenário: lista de SQL (texto, vai ao banco padrão da suíte), {"sql", "banco"} ou
+    {"comando"}. Banco = suite["bancos"][nome]["comando"], que recebe o SQL pelo stdin; só roda com
+    "naoProdutivo": true no banco. Devolve (registros, erro)."""
+    bancos = suite.get('bancos') or {}
+    padrao = suite.get('bancoPadrao') or (list(bancos)[0] if len(bancos) == 1 else None)
+    registros = []
+    for i, item in enumerate(como_lista(cen.get('preparo')), 1):
+        if isinstance(item, str):
+            item = {'sql': item}
+        if 'sql' in item:
+            nome = item.get('banco') or padrao
+            banco = bancos.get(nome) if nome else None
+            if not banco:
+                return registros, ('preparo %d: SQL sem banco — declare "bancos" na suíte (e "bancoPadrao" se '
+                                   'houver mais de um) ou informe "banco" no item' % i)
+            if banco.get('naoProdutivo') is not True or PROD.search(str(nome)) or PROD.search(banco.get('comando', '')):
+                return registros, ('preparo %d: o banco "%s" não está marcado como "naoProdutivo": true (ou cita '
+                                   'produção); preparo só roda em ambiente não produtivo' % (i, nome))
+            cmd, entrada, desc = banco['comando'], item['sql'], 'SQL em %s: %s' % (nome, item['sql'])
+        elif 'comando' in item:
+            cmd, entrada, desc = item['comando'], None, 'comando: %s' % item['comando']
+        else:
+            return registros, 'preparo %d: use um SQL (texto ou {"sql"}) ou {"comando"}' % i
+        if isinstance(cmd, list):
+            cmd = ' '.join(c if c.startswith('~') else shlex.quote(c) for c in cmd)
+        if simular:
+            print('  preparo %d: %s' % (i, desc))
+            continue
+        try:
+            p = subprocess.run(['/bin/bash', '-c', cmd], env=env, input=entrada, capture_output=True, text=True,
+                               timeout=float(item.get('tempoLimite') or 120))
+            codigo, texto = p.returncode, (p.stdout or '') + (p.stderr or '')
+        except subprocess.TimeoutExpired:
+            codigo, texto = 'tempo esgotado', ''
+        print('  preparo %d (código %s): %s' % (i, codigo, desc))
+        registros.append({'descricao': desc, 'codigo': codigo, 'saida': texto[-1500:]})
+        if codigo != 0:
+            return registros, 'preparo %d terminou com código %s: %s' % (i, codigo, texto.strip()[-400:])
+    return registros, None
+
+
+def conferir_erro(esperado, ok_mov, msg, onde, checks):
+    """"erroContem": o movimento precisa FALHAR e a mensagem conter cada texto (sem acento/maiúsculas).
+    Devolve True se o cenário pode seguir para o próximo passo."""
+    textos = como_lista(esperado.get('erroContem'))
+    if ok_mov:
+        checks.append({'onde': onde, 'item': 'movimento deveria falhar', 'esperado': textos,
+                       'observado': 'movimento aceito', 'ok': False})
+        return False
+    for t in textos:
+        checks.append({'onde': onde, 'item': 'mensagem de erro contém "%s"' % t, 'esperado': True,
+                       'observado': msg[-400:] if not contem(msg, t) else True, 'ok': contem(msg, t)})
+    return True
+
+
 def executar_cenario(fl, suite, cen, simular):
     proc = suite['processo']
     marca = '[TESTE %s] %s' % (suite.get('execucao', ''), cen['id'])
     campos = dict(suite.get('camposBase', {}))
     campos.update(cen.get('campos', {}))
     r = {'id': cen['id'], 'descricao': cen.get('descricao', ''), 'solicitacao': None,
-         'checks': [], 'erros': [], 'resultado': None}
+         'checks': [], 'erros': [], 'resultado': None, 'capturados': {}}
+
+    preparo, erro_prep = rodar_preparo(suite, cen, fl.env, simular)
+    if preparo:
+        r['preparo'] = preparo
+    if erro_prep:
+        r['erros'].append(erro_prep)
+        r['resultado'] = 'bloqueado'
+        return r
 
     if simular:
-        print('  iniciar %s com %d campo(s)%s' % (proc, len(campos),
-              ' → esperado ' + json.dumps(cen.get('inicio', {}).get('esperado', {})) if cen.get('inicio') else ''))
+        ini = cen.get('inicio', {}).get('esperado', {})
+        print('  iniciar %s com %d campo(s)%s' % (proc, len(campos), ' → esperado ' + json.dumps(ini, ensure_ascii=False) if ini else ''))
         for p in cen.get('passos', []):
             print('  na etapa %s: assumir e mover%s%s%s → esperado %s' % (
                 p.get('etapa'), ' para ' + str(p['destino']) if p.get('destino') else '',
                 ' anexando ' + ', '.join(os.path.basename(a) for a in p['anexos']) if p.get('anexos') else '',
                 ' com ' + ', '.join(p.get('campos', {}).keys()) if p.get('campos') else '',
                 json.dumps(p.get('esperado', {}), ensure_ascii=False)))
+        if cen.get('capturar'):
+            print('  capturar do card: %s' % ', '.join(capturas(cen).values()))
         r['resultado'] = 'simulado'
         return r
 
+    ini = cen.get('inicio', {}).get('esperado', {})
     args = ['request', 'start', proc, '--fields-file', arquivo_campos(campos), '--comment', marca, '-y']
     for anexo in cen.get('anexos', suite.get('anexos', [])):  # processo que exige anexo no início
         args += ['--attach', anexo]
     rc, d, txt = fl.rodar(args)
-    n = numero_de(d, txt)
+    n = numero_de(d, txt) if rc == 0 else None
+    if 'erroContem' in ini:  # o início deve ser recusado (validateForm, beforeProcessCreate...)
+        if n:
+            r['solicitacao'] = n
+            print('  solicitação %d criada' % n)
+        conferir_erro(ini, bool(n), txt, 'início', r['checks'])
+        r['resultado'] = 'aprovado' if all(c['ok'] for c in r['checks']) else 'reprovado'
+        return r
     if rc != 0 or not n:
         r['erros'].append('início falhou: ' + txt[-400:])
         r['resultado'] = 'bloqueado'
@@ -291,11 +382,12 @@ def executar_cenario(fl, suite, cen, simular):
     atual, erro = fl.estado(n)
     if erro:
         r['erros'].append(erro)
-    atual = aguardar(fl, n, cen.get('inicio', {}).get('esperado', {}), atual)
-    conferir(cen.get('inicio', {}).get('esperado', {}), atual, 'início', r['checks'])
+    atual = aguardar(fl, n, ini, atual)
+    conferir(ini, atual, 'início', r['checks'])
 
     for i, p in enumerate(cen.get('passos', []), 1):
         onde = 'passo %d (etapa %s)' % (i, p.get('etapa'))
+        esperado = p.get('esperado', {})
         if p.get('etapa') is not None and not tem_etapa(atual, p['etapa']):
             # junção/divisão paralela e atividades automáticas podem levar alguns segundos
             atual = aguardar(fl, n, {'etapa': p['etapa'], 'aguardar': 15}, atual)
@@ -314,11 +406,8 @@ def executar_cenario(fl, suite, cen, simular):
             if not destino:
                 r['erros'].append('%s: etapa com mais de uma saída; informe "destino" no passo com anexos' % onde)
                 break
-            ok, msg = mover_com_anexo(fl.env, n, int(destino), p.get('campos'), p['anexos'],
-                                      '%s · passo %d' % (marca, i), ramo)
-            if not ok:
-                r['erros'].append('%s: movimento com anexo falhou: %s' % (onde, msg))
-                break
+            ok_mov, msg = mover_com_anexo(fl.env, n, int(destino), p.get('campos'), p['anexos'],
+                                          '%s · passo %d' % (marca, i), ramo)
         else:
             args = ['request', 'move', str(n), '--comment', '%s · passo %d' % (marca, i), '-y']
             if paralelo and atual['movimentos'].get(etapa) is not None:
@@ -328,15 +417,23 @@ def executar_cenario(fl, suite, cen, simular):
             if p.get('campos'):
                 args += ['--fields-file', arquivo_campos(p['campos'])]
             rc, d, txt = fl.rodar(args)
-            if rc != 0:
-                r['erros'].append('%s: movimento falhou: %s' % (onde, txt[-400:]))
+            ok_mov, msg = rc == 0, txt
+        if 'erroContem' in esperado:
+            # falha esperada: conta como sucesso se a mensagem bater, e o cenário segue
+            if not conferir_erro(esperado, ok_mov, msg, onde, r['checks']):
+                r['erros'].append('%s: o movimento foi aceito, mas a suíte esperava erro; passos seguintes '
+                                  'não executados' % onde)
                 break
+            print('  %s: movimento recusado, como esperado' % onde)
+        elif not ok_mov:
+            r['erros'].append('%s: movimento falhou: %s' % (onde, msg[-400:]))
+            break
         time.sleep(1)
         atual, erro = fl.estado(n)
         if erro:
             r['erros'].append(erro)
-        atual = aguardar(fl, n, p.get('esperado', {}), atual)
-        conferir(p.get('esperado', {}), atual, onde, r['checks'])
+        atual = aguardar(fl, n, esperado, atual)
+        conferir(esperado, atual, onde, r['checks'])
 
     v = cen.get('verificar', {})
     if 'caminho' in v and atual:
@@ -364,20 +461,53 @@ def executar_cenario(fl, suite, cen, simular):
             else:
                 r['checks'].append({'onde': 'histórico', 'item': 'etapa %s contém "%s"' % (h.get('etapa', '*'), h['contem']),
                                     'esperado': True, 'observado': bool(achou), 'ok': bool(achou)})
-    if v.get('campos') and atual and atual.get('formRecordId') and suite.get('datasetFormulario'):
-        nomes = ['documentid'] + list(v['campos'].keys())
-        rc, d, txt = fl.rodar(['dataset', 'query', suite['datasetFormulario'], '--constraint',
-                               'documentid=%s' % atual['formRecordId'], '--fields', ','.join(nomes)])
-        linha = ((d or {}).get('data', {}).get('rows') or [{}])[0] if d else {}
-        for k, esperado in v['campos'].items():
-            r['checks'].append({'onde': 'campos gravados', 'item': k, 'esperado': esperado,
-                                'observado': linha.get(k), 'ok': linha.get(k) == esperado})
+
+    # campos do card: "campos" (igual), "camposContem" (trecho) e "capturar" numa consulta só
+    cap = capturas(cen)
+    nomes = list(dict.fromkeys(list(v.get('campos', {})) + list(v.get('camposContem', {})) + list(cap.values())))
+    if nomes:
+        linha, erro_c = ler_card(fl, suite, atual, nomes)
+        if erro_c:
+            r['erros'].append('campos do card: %s' % erro_c)
+        else:
+            for k, esperado in v.get('campos', {}).items():
+                r['checks'].append({'onde': 'campos gravados', 'item': k, 'esperado': esperado,
+                                    'observado': linha.get(k), 'ok': linha.get(k) == esperado})
+            for k, trechos in v.get('camposContem', {}).items():
+                for t in como_lista(trechos):
+                    ok = contem(linha.get(k), t)
+                    r['checks'].append({'onde': 'campos gravados', 'item': '%s contém "%s"' % (k, t), 'esperado': True,
+                                        'observado': True if ok else linha.get(k), 'ok': ok})
+            for apelido, campo in cap.items():
+                r['capturados'][apelido] = linha.get(campo)
+            vazios = [a for a, val in r['capturados'].items() if val in (None, '')]
+            if vazios:
+                r['erros'].append('capturar: campo(s) vazio(s) no card ao fim do cenário: %s' % ', '.join(vazios))
 
     falhou = r['erros'] or any(not c['ok'] for c in r['checks'])
     r['resultado'] = 'reprovado' if falhou else 'aprovado'
     if r['erros'] and not r['checks']:
         r['resultado'] = 'bloqueado'
     return r
+
+
+def capturas(cen):
+    """"capturar": ["codFornec"] ou {"apelido": "campoDoCard"} → {apelido: campo}."""
+    c = cen.get('capturar') or {}
+    return dict(c) if isinstance(c, dict) else dict((x, x) for x in como_lista(c))
+
+
+def ler_card(fl, suite, atual, nomes):
+    """Linha do card da solicitação (dataset do formulário, por documentid). Devolve (linha, erro)."""
+    if not suite.get('datasetFormulario'):
+        return {}, 'a suíte não tem "datasetFormulario"'
+    if not atual or not atual.get('formRecordId'):
+        return {}, 'a solicitação não tem formRecordId'
+    rc, d, txt = fl.rodar(['dataset', 'query', suite['datasetFormulario'], '--constraint',
+                           'documentid=%s' % atual['formRecordId'], '--fields', ','.join(['documentid'] + nomes)])
+    if not d or not d.get('ok'):
+        return {}, 'dataset query falhou: ' + txt[-300:]
+    return ((d.get('data') or {}).get('rows') or [{}])[0] or {}, None
 
 
 def ultima_solicitacao(fl):
@@ -428,13 +558,59 @@ def encerrar_fundo(fundos):
         print('  antesDaRodada encerrado (PID %d, código %s): %s' % (p.pid, p.returncode, g['descricao']))
 
 
+def preparar_cenario(c, resultados_por_id, selecionados, valores, simular):
+    """Decide se o cenário roda: pendente, dependência fora da seleção ou que não passou, variável sem
+    valor, literal antigo. Devolve (cenario_substituido, None) ou (None, resultado_sem_rodar)."""
+    base = {'id': c['id'], 'descricao': c.get('descricao', ''), 'solicitacao': None, 'checks': [], 'erros': []}
+    motivo = pendente(c)
+    if motivo:
+        return None, dict(base, resultado='pendente', motivo=motivo)
+    for d in como_lista(c.get('dependeDe')):
+        if d not in selecionados:
+            return None, dict(base, resultado='bloqueado', motivo='depende de %s, fora da seleção (--cenario)' % d)
+        rd = resultados_por_id.get(d, {}).get('resultado')
+        if rd == 'pendente':
+            return None, dict(base, resultado='pendente', motivo='depende de %s, que está pendente' % d)
+        if rd not in ('aprovado', 'simulado'):
+            return None, dict(base, resultado='bloqueado', motivo='depende de %s, que terminou %s' % (d, rd))
+    antigos = literais_antigos(dict((k, v) for k, v in c.items() if k != 'descricao'))
+    if antigos:
+        return None, dict(base, resultado='bloqueado',
+                          motivo='literal escrito à mão (%s): troque por {{<cenário>.<campo>}} e "capturar" no '
+                                 'cenário de origem' % ', '.join(antigos))
+    faltando = []
+    sub = substituir(c, valores, faltando)
+    if faltando and not simular:
+        return None, dict(base, resultado='bloqueado',
+                          motivo='variáveis sem valor: %s' % ', '.join(sorted(set(faltando))))
+    return sub, None
+
+
+def cancelar_abertas(fl, resultados, suite, cancelar_todas):
+    """"cancelarAoFim" (no cenário ou na suíte): cancela as solicitações DESTA rodada ainda abertas."""
+    canceladas = []
+    for r in resultados:
+        if not r.get('solicitacao') or not (cancelar_todas or r.get('cancelarAoFim')):
+            continue
+        est, erro = fl.estado(r['solicitacao'])
+        if not est or est.get('status') != 'OPEN':
+            continue
+        rc, d, txt = fl.rodar(['request', 'cancel', str(r['solicitacao']), '-y', '--comment',
+                               '[TESTE %s] %s · cancelada ao fim da rodada (cancelarAoFim)' % (suite['execucao'], r['id'])])
+        ok = rc == 0
+        print('  cancelar %d (%s): %s' % (r['solicitacao'], r['id'], 'cancelada' if ok else 'FALHOU ' + txt[-300:]))
+        canceladas.append({'solicitacao': r['solicitacao'], 'cenario': r['id'], 'ok': ok,
+                           'mensagem': '' if ok else txt[-300:]})
+    return canceladas
+
+
 def main():
     args = sys.argv[1:]
     if not args or args[0].startswith('-'):
         print(__doc__)
         return 2
     caminho = args[0]
-    filtro, saida, simular, ganchos = [], 'testes/resultados', False, True
+    filtro, saida, simular, ganchos, cancelar, semente = [], 'testes/resultados', False, True, True, None
     i = 1
     while i < len(args):
         if args[i] == '--cenario':
@@ -445,6 +621,10 @@ def main():
             simular = True; i += 1
         elif args[i] == '--sem-ganchos':
             ganchos = False; i += 1
+        elif args[i] == '--sem-cancelar':
+            cancelar = False; i += 1
+        elif args[i] == '--semente':
+            semente = args[i + 1]; i += 2
         else:
             print('opção desconhecida: ' + args[i]); return 2
     suite = json.load(open(caminho, encoding='utf-8'))
@@ -452,6 +632,28 @@ def main():
     suite.setdefault('execucao', time.strftime('%Y%m%d-%H%M%S'))
     srv = suite.get('servidor', {})
     fl = Fluig(carregar_env(srv.get('env')), srv.get('nome'))
+
+    todos, erro_ordem = ordenar(suite.get('cenarios', []))
+    if erro_ordem:
+        print('ERRO na suíte: ' + erro_ordem)
+        return 2
+    desconhecidos = [f for f in filtro if f not in [c['id'] for c in todos]]
+    if desconhecidos:
+        print('cenário inexistente na suíte: %s' % ', '.join(desconhecidos))
+        return 2
+    cenarios = [c for c in todos if not filtro or c['id'] in filtro]
+    selecionados = set(c['id'] for c in cenarios)
+
+    # variáveis da rodada: CNPJ/CPF novos a cada rodada (a semente fica no resultado para repetir)
+    semente = semente or suite['execucao']
+    try:
+        valores_suite = gerar_variaveis(suite.get('variaveis'), semente)
+    except ValueError as e:
+        print('ERRO na suíte: %s' % e)
+        return 2
+    print('ordem: %s' % ' → '.join(c['id'] for c in cenarios))
+    if valores_suite:
+        print('variáveis da rodada (semente %s): %s' % (semente, json.dumps(valores_suite, ensure_ascii=False)))
 
     if not simular:
         # Trava de ambiente: só roda em servidor marcado como não produtivo no fluigcli
@@ -466,11 +668,6 @@ def main():
             return 2
         print('servidor %s (%s) — ambiente não produtivo, execução autorizada' % (srv.get('nome'), amb))
 
-    cenarios = [c for c in suite.get('cenarios', []) if not filtro or c['id'] in filtro]
-    desconhecidos = [f for f in filtro if f not in [c['id'] for c in suite.get('cenarios', [])]]
-    if desconhecidos:
-        print('cenário inexistente na suíte: %s' % ', '.join(desconhecidos))
-        return 2
     antes = suite.get('antesDaRodada', []) if ganchos else []
     depois = suite.get('depoisDaRodada', []) if ganchos else []
     valores = {'execucao': suite['execucao'], 'ultima': '<ultima>', 'solicitacoes': ''}
@@ -482,7 +679,8 @@ def main():
         valores['ultima'] = ultima
         print('última solicitação antes da rodada: %d' % ultima)
 
-    resultados, fundos, rodada = [], [], {'antes': [], 'depois': []}
+    variaveis = dict(valores_suite)  # + "<cenário>.<campo>" capturados ao longo da rodada
+    resultados, por_id, fundos, rodada = [], {}, [], {'antes': [], 'depois': []}
     try:
         for i, g in enumerate(antes, 1):
             cmd = montar_comando(g, valores)
@@ -507,17 +705,39 @@ def main():
 
         for c in cenarios:
             print('== %s — %s' % (c['id'], c.get('descricao', '')))
-            r = executar_cenario(fl, suite, c, simular)
-            for ch in r['checks']:
-                print('  %s %s · %s: esperado %s, observado %s' % ('OK ' if ch['ok'] else 'XX ', ch['onde'], ch['item'],
-                                                                  json.dumps(ch['esperado'], ensure_ascii=False),
-                                                                  json.dumps(ch['observado'], ensure_ascii=False)))
-            for e in r['erros']:
-                print('  ERRO ' + e)
-            print('  → %s' % r['resultado'])
+            sub, sem_rodar = preparar_cenario(c, por_id, selecionados, variaveis, simular)
+            if sem_rodar:
+                r = sem_rodar
+                print('  → %s: %s' % (r['resultado'], r['motivo']))
+            else:
+                r = executar_cenario(fl, suite, sub, simular)
+                r['cancelarAoFim'] = bool(c.get('cancelarAoFim'))
+                if r.get('solicitacao'):
+                    variaveis['%s.solicitacao' % c['id']] = r['solicitacao']
+                for k, val in (r.get('capturados') or {}).items():
+                    variaveis['%s.%s' % (c['id'], k)] = val
+                for ch in r['checks']:
+                    print('  %s %s · %s: esperado %s, observado %s' % ('OK ' if ch['ok'] else 'XX ', ch['onde'], ch['item'],
+                                                                      json.dumps(ch['esperado'], ensure_ascii=False),
+                                                                      json.dumps(ch['observado'], ensure_ascii=False)))
+                for e in r['erros']:
+                    print('  ERRO ' + e)
+                if r.get('capturados'):
+                    print('  capturado: %s' % json.dumps(r['capturados'], ensure_ascii=False))
+                print('  → %s' % r['resultado'])
             resultados.append(r)
+            por_id[c['id']] = r
     finally:
         encerrar_fundo(fundos)  # nada da rodada fica vivo, nem com erro ou Ctrl-C
+
+    canceladas = []
+    if not simular and cancelar:
+        canceladas = cancelar_abertas(fl, resultados, suite, suite.get('cancelarAoFim') is True)
+    elif simular:
+        marcadas = [r['id'] for r in resultados if r.get('cancelarAoFim')]
+        if suite.get('cancelarAoFim') is True or marcadas:
+            print('  ao fim: cancelar as abertas de %s' % ('todos os cenários' if suite.get('cancelarAoFim') is True
+                                                          else ', '.join(marcadas)))
 
     valores['solicitacoes'] = ' '.join(str(r['solicitacao']) for r in resultados if r.get('solicitacao'))
     depois_falhou = False
@@ -538,7 +758,11 @@ def main():
         rodada['depois'].append({'comando': cmd, 'codigo': codigo, 'saida': texto[-2000:]})
         depois_falhou = depois_falhou or codigo != 0
 
+    placar = {}
+    for r in resultados:
+        placar[r['resultado']] = placar.get(r['resultado'], 0) + 1
     if simular:
+        print('\nplacar (simulação): %s' % json.dumps(placar, ensure_ascii=False))
         return 0
 
     # Solicitações da rodada ainda abertas: nada fica esquecido no meio do fluxo
@@ -550,6 +774,9 @@ def main():
             if est and est.get('status') == 'OPEN':
                 abertas.append('%d (%s) na etapa %s' % (r['solicitacao'], r['id'], est.get('etapa')))
     print('\nabertas: %s' % ('; '.join(abertas) if abertas else 'nenhuma'))
+    if canceladas:
+        print('canceladas: %s' % '; '.join('%d (%s)%s' % (c['solicitacao'], c['cenario'], '' if c['ok'] else ' FALHOU')
+                                           for c in canceladas))
     os.makedirs(saida, exist_ok=True)
     sufixo = ('-' + re.sub(r'\W+', '_', '_'.join(filtro))[:60]) if filtro else ''
     destino = os.path.join(saida, 'fluxo-%s-%s%s.json' % (re.sub(r'\W+', '_', suite['processo'])[:40],
@@ -557,15 +784,19 @@ def main():
     if os.path.exists(destino):  # mesma execucao fixada na suíte: não sobrescreve
         destino = destino[:-5] + time.strftime('-%H%M%S') + '.json'
     json.dump({'execucao': suite['execucao'], 'processo': suite['processo'], 'servidor': srv.get('nome'),
-               'ultimaAntesDaRodada': valores['ultima'] if isinstance(valores['ultima'], int) else None, 'rodada': rodada, 'abertas': abertas,
-               'cenarios': resultados}, open(destino, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
-    placar = {}
-    for r in resultados:
-        placar[r['resultado']] = placar.get(r['resultado'], 0) + 1
+               'semente': semente, 'ordem': [c['id'] for c in cenarios], 'variaveis': variaveis,
+               'ultimaAntesDaRodada': valores['ultima'] if isinstance(valores['ultima'], int) else None, 'rodada': rodada,
+               'abertas': abertas, 'canceladas': canceladas, 'cenarios': resultados},
+              open(destino, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
     print('\nplacar: %s · resultado em %s' % (json.dumps(placar, ensure_ascii=False), destino))
     if depois_falhou:
         print('ATENÇÃO: algum depoisDaRodada terminou com código diferente de 0 (ver acima)')
-    return 0 if all(r['resultado'] == 'aprovado' for r in resultados) and not depois_falhou else 1
+    falhou_cancelar = any(not c['ok'] for c in canceladas)
+    if falhou_cancelar:
+        print('ATENÇÃO: algum cancelamento ao fim falhou (ver acima)')
+    # pendente não reprova a rodada; bloqueado e reprovado sim
+    ok = all(r['resultado'] in ('aprovado', 'pendente') for r in resultados)
+    return 0 if ok and not depois_falhou and not falhou_cancelar else 1
 
 
 if __name__ == '__main__':
